@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { AuthUser, TenantSummary } from "launcher/shared/core/auth.ts";
 import { isBoolean, isRecord, isString } from "launcher/shared/core/guards.ts";
 import { PROFILE_SESSION_FILE } from "launcher/main/instance/instance-profiles.ts";
+import { isMissingFile } from "launcher/main/platform/missing-file.ts";
 import type { SecretFile } from "launcher/main/platform/secret-file.ts";
 
 export interface SavedSession {
@@ -81,10 +82,15 @@ export function sessionStore(
       return file.clear();
     },
     async setAside(now = new Date()) {
-      await rename(
-        path,
-        `${path}.stale-${now.toISOString().replace(/[:.]/g, "-")}`,
-      );
+      try {
+        await rename(
+          path,
+          `${path}.stale-${now.toISOString().replace(/[:.]/g, "-")}`,
+        );
+      } catch (error) {
+        // A concurrent read already set it aside.
+        if (!isMissingFile(error)) throw error;
+      }
     },
   };
 }
