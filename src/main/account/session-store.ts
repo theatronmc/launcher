@@ -40,6 +40,15 @@ function validAuthority(authority: unknown): boolean {
   );
 }
 
+function isSavedSession(value: unknown): value is SavedSession {
+  return (
+    isRecord(value) &&
+    isString(value.refreshToken) &&
+    (value.tenantId === null || isString(value.tenantId)) &&
+    (value.authority === undefined || validAuthority(value.authority))
+  );
+}
+
 /** Refresh credentials and last verified account authority, encrypted by the OS. */
 export function sessionStore(directory: string): SessionStore {
   const file = secretFile(join(directory, "session.enc"));
@@ -48,15 +57,8 @@ export function sessionStore(directory: string): SessionStore {
       const text = await file.read();
       if (text === null) return null;
       const value = JSON.parse(text) as unknown;
-      if (
-        !isRecord(value) ||
-        !isString(value.refreshToken) ||
-        !(value.tenantId === null || isString(value.tenantId))
-      )
-        throw new Error("Invalid stored session");
-      if (value.authority !== undefined && !validAuthority(value.authority))
-        throw new Error("Invalid stored authority");
-      return value as unknown as SavedSession;
+      if (!isSavedSession(value)) throw new Error("Invalid stored session");
+      return value;
     },
     write(value) {
       return file.write(JSON.stringify(value));
