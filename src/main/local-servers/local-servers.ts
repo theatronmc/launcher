@@ -16,6 +16,7 @@ import {
   sameInstance,
   type ActiveInstance,
 } from "launcher/main/instance/active-instance.ts";
+import { discoveryProblemMessage } from "launcher/main/instance/discovery-problem.ts";
 import { relayEndpoint } from "launcher/main/instance/origins.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
@@ -54,6 +55,12 @@ import {
   type Journal,
 } from "launcher/main/local-servers/local-journal.ts";
 import { localOptions } from "launcher/main/local-servers/local-options.ts";
+import {
+  offeredReleases,
+  pluginNotice,
+  releaseProblem,
+  type PluginNotice,
+} from "launcher/main/local-servers/plugin-catalog.ts";
 import { PortAllocator } from "launcher/main/local-servers/local-ports.ts";
 import { preflight } from "launcher/main/local-servers/local-preflight.ts";
 import type { LocalRuntime } from "launcher/main/local-servers/local-runtime.ts";
@@ -558,6 +565,7 @@ export class LocalServers {
           busy: !!runtime.operation || !!runtime.stopping,
           onlineSharing: !!j.onlineSharing,
           sharing: runtime.sharing?.state ?? { kind: "off" },
+          pluginNotice: this.noticeOf(runtime),
         };
       });
   }
@@ -574,7 +582,31 @@ export class LocalServers {
   }
 
   options(targets: PluginReleaseDownload[]): LocalOptions {
-    return localOptions(targets, this.allocatedRamMb());
+    return localOptions(
+      offeredReleases(this.active, targets),
+      this.allocatedRamMb(),
+    );
+  }
+
+  private assertOffered(
+    instance: ActiveInstance,
+    release: PluginReleaseDownload,
+  ) {
+    const problem = releaseProblem(instance, release);
+    if (problem) throw AuthoredError.worded(discoveryProblemMessage(problem));
+  }
+
+  private noticeOf(runtime: LocalRuntime): string | null {
+    const j = runtime.journal;
+    if (!j.instance || !j.complete || !this.active || !this.onActive(j))
+      return null;
+    const notice: PluginNotice | null = pluginNotice(this.active, j.target);
+    if (!notice) return null;
+    return notice.kind === "update-available"
+      ? t("Main.local.pluginUpdateAvailable", {
+          pluginVersion: notice.pluginVersion,
+        })
+      : t("Main.local.pluginNoLongerOffered");
   }
 
   async create(
@@ -601,6 +633,7 @@ export class LocalServers {
       throw new AuthoredError("Main.local.acceptEula");
     const instance = this.active;
     if (!instance) throw new AuthoredError("Main.errors.noInstance");
+    this.assertOffered(instance, target);
     await this.preflight(input.ramMb, input.requestId);
     const journal: Journal = {
       v: 2,
@@ -819,6 +852,8 @@ export class LocalServers {
   private async prepare(runtime: LocalRuntime, signal: AbortSignal) {
     const j = runtime.journal;
     const cloud = this.cloudOf(runtime);
+    if (!j.runtimeInstalled && !j.complete)
+      this.assertOffered(this.ownInstance(runtime), j.target);
     await cloud.authorize(j.tenantId, j.complete);
     if (!j.serverId) {
       await this.phase(runtime, "admitting", signal);

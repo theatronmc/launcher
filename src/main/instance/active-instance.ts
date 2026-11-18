@@ -1,3 +1,4 @@
+import type { InstanceDiscovery } from "launcher/shared/core/instance-discovery.ts";
 import type { InstanceProfile } from "launcher/main/instance/profile-store.ts";
 
 /**
@@ -14,6 +15,8 @@ export interface ActiveInstance {
   relayEndpoint: string | null;
   /** The trust root a link code must pin; null when the instance publishes none. */
   rootFingerprint: string | null;
+  /** The newest verified plugin release per Minecraft version, as the instance last listed them. */
+  plugin: InstanceDiscovery["plugin"];
 }
 
 export function sameInstance(
@@ -32,5 +35,6 @@ export function activeInstance(profile: InstanceProfile): ActiveInstance {
     relayEndpoint:
       profile.discovery.capabilities.onlineSharing?.relayEndpoint ?? null,
     rootFingerprint: profile.discovery.trust?.rootFingerprint ?? null,
+    plugin: profile.discovery.plugin,
   };
 }

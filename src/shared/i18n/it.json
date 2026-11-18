@@ -129,6 +129,7 @@
       "launcherTooOld": "Questa istanza richiede un launcher più recente. Aggiorna il launcher e riprova.",
       "missingPluginTarget": "Questa istanza non ha un plugin verificato per Minecraft {minecraftVersion}. Scegli un’altra versione.",
       "noPluginTarget": "{origin} non ha ancora una release del plugin verificata, quindi non si possono collegare server.",
+      "pluginVersionNotOffered": "Questa istanza non offre più il plugin {pluginVersion} per Minecraft {minecraftVersion}. Scegli un’altra versione.",
       "notTheatron": "{origin} non sembra un’istanza di Theatron. Controlla l’indirizzo.",
       "originMismatch": "Hai inserito {entered}, ma l’istanza dichiara di trovarsi su {declared}. Inserisci l’indirizzo che dichiara.",
       "redirected": "{origin} ha rimandato il launcher a {location}. I reindirizzamenti vengono rifiutati: inserisci direttamente l’indirizzo con cui raggiungi l’istanza.",
@@ -138,6 +139,7 @@
       "unreachable": "Impossibile raggiungere {origin}. Controlla l’indirizzo e la connessione.",
       "unsupportedSchema": "{origin} si descrive in un formato che questo launcher non conosce. Aggiorna il launcher.",
       "unsupportedScheme": "Si possono usare solo indirizzi https://. Controlla l’inizio dell’indirizzo.",
+      "unverifiedPluginRelease": "Il plugin {pluginVersion} per Minecraft {minecraftVersion} non è una release verificata, quindi questa istanza non può farlo installare. Solo un’istanza di sviluppo locale può offrirne una.",
       "untrustedInstance": "{origin} non ha ancora una radice di fiducia, quindi il codice di collegamento non si può verificare. Chiedi al suo amministratore di completare la configurazione."
     },
     "profile": {
@@ -272,7 +274,7 @@
       "unsupportedArchiveType": "Tipo archivio non supportato.",
       "unsupportedZipLink": "Link ZIP non supportato.",
       "unverifiedRuntime": "Questo target non contiene un runtime verificato.",
-      "verifyFailed": "Verifica del download fallita."
+      "verifyFailed": "Verifica del download fallita: il file non corrisponde al checksum pubblicato, quindi è stato scartato."
     },
     "errors": {
       "accountChanged": "Account cambiato. Riapri il server.",
@@ -317,6 +319,8 @@
       "notFound": "Server locale non trovato.",
       "otherInstance": "Questo server appartiene a un’altra istanza. Passa prima a quella.",
       "paperStoppedDuringPrep": "Paper si è arrestato durante la preparazione. File conservati; riprova.",
+      "pluginNoLongerOffered": "Questa versione del plugin non è più offerta dall’istanza. Il server continua a funzionare con essa.",
+      "pluginUpdateAvailable": "È disponibile un plugin verificato più recente ({pluginVersion}) per questo server. Continua a funzionare con la versione attuale finché non lo aggiorni.",
       "portTaken": "La porta {port} è occupata da un altro programma. Chiudilo e riavvia il server.",
       "prepFailed": "Preparazione non riuscita. Riprova.",
       "prepInterrupted": "Preparazione interrotta. Riprova per riprenderla.",

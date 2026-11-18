@@ -20,6 +20,16 @@ export type DiscoveryProblem =
   | { code: "instance-too-old"; origin: string }
   | { code: "no-plugin-target"; origin: string }
   | { code: "missing-plugin-target"; minecraftVersion: string }
+  | {
+      code: "plugin-version-not-offered";
+      minecraftVersion: string;
+      pluginVersion: string;
+    }
+  | {
+      code: "unverified-plugin-release";
+      minecraftVersion: string;
+      pluginVersion: string;
+    }
   | { code: "invalid-link-code" }
   | { code: "foreign-link-code"; origin: string }
   | { code: "untrusted-instance"; origin: string };
@@ -81,6 +91,16 @@ export function discoveryProblemMessage(problem: DiscoveryProblem): string {
     case "missing-plugin-target":
       return t("Instance.problem.missingPluginTarget", {
         minecraftVersion: problem.minecraftVersion,
+      });
+    case "plugin-version-not-offered":
+      return t("Instance.problem.pluginVersionNotOffered", {
+        minecraftVersion: problem.minecraftVersion,
+        pluginVersion: problem.pluginVersion,
+      });
+    case "unverified-plugin-release":
+      return t("Instance.problem.unverifiedPluginRelease", {
+        minecraftVersion: problem.minecraftVersion,
+        pluginVersion: problem.pluginVersion,
       });
     case "invalid-link-code":
       return t("Instance.problem.invalidLinkCode");

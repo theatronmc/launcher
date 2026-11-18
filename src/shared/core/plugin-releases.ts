@@ -10,6 +10,13 @@ import {
 export const RELEASE_CHANNELS = ["release", "beta", "alpha"] as const;
 export type ReleaseChannel = (typeof RELEASE_CHANNELS)[number];
 
+export const CERTIFICATION_KINDS = [
+  "verified",
+  "local-unverified",
+  "legacy-declared",
+] as const;
+export type CertificationKind = (typeof CERTIFICATION_KINDS)[number];
+
 /**
  * One live plugin build with its public download, from `GET /api/tenants/plugin-releases`. The
  * list is flat and newest first.
@@ -28,6 +35,8 @@ export interface PluginReleaseDownload {
   jarUrl: string;
   jarSha256: string;
   jarSize: number;
+  /** How the instance vouches for the build: only `verified` is certified. */
+  certificationKind: CertificationKind;
 }
 
 export function isPluginReleaseDownload(
@@ -46,6 +55,9 @@ export function isPluginReleaseDownload(
     isNullableString(value.paperServerSha256) &&
     isString(value.jarUrl) &&
     isString(value.jarSha256) &&
-    isNumber(value.jarSize)
+    isNumber(value.jarSize) &&
+    (CERTIFICATION_KINDS as readonly unknown[]).includes(
+      value.certificationKind,
+    )
   );
 }

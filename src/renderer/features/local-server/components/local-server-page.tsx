@@ -168,6 +168,14 @@ export function LocalServerPage({
           </Button>
         </div>
       )}
+      {local.pluginNotice && (
+        <p
+          role="status"
+          className="break-words rounded-[28px] bg-surface-raised p-4 text-sm text-muted-foreground"
+        >
+          {local.pluginNotice}
+        </p>
+      )}
       <StatDashboard
         stats={[
           {

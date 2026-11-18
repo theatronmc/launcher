@@ -129,6 +129,7 @@
       "launcherTooOld": "This instance needs a newer launcher. Update the launcher and try again.",
       "missingPluginTarget": "This instance has no verified plugin for Minecraft {minecraftVersion}. Pick another version.",
       "noPluginTarget": "{origin} has no verified plugin release yet, so servers can’t be linked to it.",
+      "pluginVersionNotOffered": "This instance no longer offers plugin {pluginVersion} for Minecraft {minecraftVersion}. Pick another version.",
       "notTheatron": "{origin} doesn’t look like a Theatron instance. Check the address.",
       "originMismatch": "You entered {entered}, but the instance says it lives at {declared}. Enter the address it declares.",
       "redirected": "{origin} sent the launcher to {location}. Redirects are refused: enter the address you reach the instance at directly.",
@@ -138,6 +139,7 @@
       "unreachable": "Can’t reach {origin}. Check the address and your connection.",
       "unsupportedSchema": "{origin} describes itself in a format this launcher doesn’t know. Update the launcher.",
       "unsupportedScheme": "Only https:// addresses can be used. Check the start of the address.",
+      "unverifiedPluginRelease": "Plugin {pluginVersion} for Minecraft {minecraftVersion} is not a verified release, so this instance cannot have it installed. Only a local development instance may offer one.",
       "untrustedInstance": "{origin} has no trust root yet, so a link code can’t be checked against it. Ask its administrator to finish setup."
     },
     "profile": {
@@ -272,7 +274,7 @@
       "unsupportedArchiveType": "Unsupported archive type.",
       "unsupportedZipLink": "Unsupported ZIP link.",
       "unverifiedRuntime": "This target has no verified runtime.",
-      "verifyFailed": "Download verification failed."
+      "verifyFailed": "Download verification failed: the file does not match its published checksum, so it was discarded."
     },
     "errors": {
       "accountChanged": "The account changed. Reopen the server.",
@@ -317,6 +319,8 @@
       "notFound": "Local server not found.",
       "otherInstance": "This server belongs to another instance. Switch to it first.",
       "paperStoppedDuringPrep": "Paper stopped during preparation. Files kept; try again.",
+      "pluginNoLongerOffered": "This plugin version is no longer offered by the instance. The server keeps running on it.",
+      "pluginUpdateAvailable": "A newer verified plugin ({pluginVersion}) is available for this server. It keeps running on its current version until you update it.",
       "portTaken": "Port {port} is in use by another program. Close it and restart the server.",
       "prepFailed": "Preparation failed. Try again.",
       "prepInterrupted": "Preparation was interrupted. Try again to resume it.",

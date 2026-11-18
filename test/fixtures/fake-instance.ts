@@ -23,12 +23,22 @@ export function fakeInstance(
     tag: string;
     instanceId: string;
     relayEndpoint?: string | null;
+    /** The plugin releases the discovery document lists; one by default. */
+    pluginTargets?: InstanceDiscovery["plugin"]["targets"];
+    /** The workspaces the account belongs to. */
+    tenants?: unknown[];
+    /** The live builds `GET /api/tenants/plugin-releases` lists. */
+    releases?: unknown[];
   },
 ) {
   const requests: SeenRequest[] = [];
   const held = new Map<string, Promise<void>>();
   let instanceId = options.instanceId;
   let declared: { panelOrigin: string; apiOrigin: string } | null = null;
+  let pluginTargets = options.pluginTargets ?? [
+    { minecraftVersion: "1.21.10", pluginVersion: "0.4.3" },
+  ];
+  let releases = options.releases ?? [];
   let server: ReturnType<typeof Bun.serve> | null = null;
   let port = 0;
 
@@ -41,7 +51,7 @@ export function fakeInstance(
     panelOrigin: declared?.panelOrigin ?? origin,
     apiOrigin: declared?.apiOrigin ?? origin,
     launcherProtocol: { current: LAUNCHER_PROTOCOL, minimum: LAUNCHER_PROTOCOL },
-    plugin: { targets: [{ minecraftVersion: "1.21.10", pluginVersion: "0.4.3" }] },
+    plugin: { targets: pluginTargets },
     trust: null,
     capabilities: {
       onlineSharing:
@@ -82,7 +92,16 @@ export function fakeInstance(
           case "/auth/me/profile":
             return json({ locale: "en" });
           case "/api/tenants":
-            return json({ items: [], total: 0 });
+            return json({
+              items: options.tenants ?? [],
+              total: (options.tenants ?? []).length,
+            });
+          case "/api/tenants/servers":
+            return json({ data: [], total: 0 });
+          case "/api/tenants/server-links":
+            return json({ data: [] });
+          case "/api/tenants/plugin-releases":
+            return json(releases);
           case "/auth/logout":
             return new Response(null, { status: 204 });
           default:
@@ -109,6 +128,14 @@ export function fakeInstance(
         if (typeof body?.refreshToken === "string") seen.push(body.refreshToken);
         return seen;
       });
+    },
+    /** Lists these plugin releases in its discovery document from now on. */
+    lists(targets: InstanceDiscovery["plugin"]["targets"]) {
+      pluginTargets = targets;
+    },
+    /** Serves these live builds as its plugin download catalog from now on. */
+    serves(builds: unknown[]) {
+      releases = builds;
     },
     /** Answers the same address as another instance from now on. */
     becomes(id: string) {

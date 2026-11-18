@@ -23,6 +23,9 @@ const own: ActiveInstance = {
   panelOrigin: vector.engineUrl,
   apiOrigin: vector.engineUrl,
   relayEndpoint: null,
+  plugin: {
+    targets: [{ minecraftVersion: "1.21.10", pluginVersion: "0.4.3" }],
+  },
   rootFingerprint: vector.rootFingerprint,
 };
 

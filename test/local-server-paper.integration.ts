@@ -94,6 +94,7 @@ describe.skipIf(!enabled)("a clean local server on real Paper", () => {
         jarUrl: `http://127.0.0.1:${String(address.port)}/kernel.jar`,
         jarSha256: createHash("sha256").update(kernel).digest("hex"),
         jarSize: kernel.length,
+        certificationKind: "local-unverified",
       };
       const tenantId = randomUUID();
       const serverId = randomUUID();
@@ -116,7 +117,9 @@ describe.skipIf(!enabled)("a clean local server on real Paper", () => {
         link: never("Link must not be queried without enrollment"),
         publicAddressToken: never("Online Sharing is off in this rehearsal"),
       };
-      const instance = testInstance("http://127.0.0.1:1");
+      const instance = testInstance("http://127.0.0.1:1", null, null, [
+        { minecraftVersion: lane.minecraftVersion, pluginVersion: version },
+      ]);
       const manager = new LocalServers({
         root: join(output, "servers"),
         cloud,
