@@ -9,6 +9,7 @@ import type { ServerSummary } from "launcher/shared/core/servers.ts";
 import type {
   CreateLocalServer,
   LocalDirectoryView,
+  LocalNotice,
   LocalOptions,
   LocalServerSettings,
   LocalServerView,
@@ -79,6 +80,8 @@ export interface LauncherState {
   localServers: LocalServerView[];
   /** Local servers that belong to other saved instances, listed under those. */
   localElsewhere: number;
+  /** Set once, when servers from an earlier launcher were bound to a saved instance. */
+  localNotice: LocalNotice | null;
   localRecoveryWarning?: string | null;
   localOptions: LocalOptions | null;
   localConsole: {
@@ -120,6 +123,7 @@ export type LauncherCommand =
   | { kind: "createLocal"; input: CreateLocalServer }
   | { kind: "resumeLocal"; runtimeId: string }
   | { kind: "stopLocal" | "restartLocal"; runtimeId: string }
+  | { kind: "dismissLocalNotice" }
   | { kind: "loginBrowser" }
   /** Checks an address and describes the instance; nothing is saved. */
   | { kind: "discoverInstance"; address: string }

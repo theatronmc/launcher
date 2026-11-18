@@ -23,6 +23,7 @@ import { errorMessage } from "launcher/main/account/api-errors.ts";
 import {
   controlLocally,
   isLocalControl,
+  listedConsole,
   type LocalControlCommand,
 } from "launcher/main/account/local-control.ts";
 import type {
@@ -133,11 +134,12 @@ export class LauncherHost {
     return this.ready;
   }
 
-  /** Tells the local servers which instances are saved and which one is active. */
-  private async syncLocal(): Promise<void> {
+  private async syncLocal(
+    activeProfileId = this.profiles.active?.id ?? null,
+  ): Promise<void> {
     await this.local?.bindInstances(
       this.profiles.list().map(activeInstance),
-      this.profiles.active?.id ?? null,
+      activeProfileId,
     );
   }
 
@@ -245,17 +247,14 @@ export class LauncherHost {
     if (setMainLanguage(language)) this.languageHooks.changed?.(language);
     const local = this.switching ? null : this.local;
     const localServers = local?.views(null) ?? [];
-    const console = this.localConsole;
     return this.decorate({
       ...emptyState(),
       language,
       localServers,
       localElsewhere: local?.elsewhere() ?? 0,
+      localNotice: local?.localNotice() ?? null,
       localRecoveryWarning: local?.recoveryWarning ?? null,
-      localConsole:
-        console && localServers.some((row) => row.id === console.runtimeId)
-          ? console
-          : null,
+      localConsole: listedConsole(this.localConsole, localServers),
     });
   }
 
@@ -274,7 +273,7 @@ export class LauncherHost {
   private async withoutClient(
     command: LauncherCommand,
   ): Promise<LauncherResult> {
-    if (!this.switching && this.local && isLocalControl(command))
+    if (this.local && isLocalControl(command))
       return this.controlWithoutClient(this.local, command);
     if (WITHOUT_INSTANCE.has(command.kind))
       return { ok: true, state: this.state() };
@@ -282,7 +281,6 @@ export class LauncherHost {
     return this.failure(this.noInstanceMessage());
   }
 
-  /** Local control while the active profile has no client: blocked, refused or not yet checked. */
   private async controlWithoutClient(
     local: LocalServersPort,
     command: LocalControlCommand,
@@ -334,18 +332,16 @@ export class LauncherHost {
         case "removeProfile": {
           const profile = this.profiles.get(command.profileId);
           if (!profile) return this.failure(t("Main.errors.invalidRequest"));
-          const servers = (await this.local?.boundTo(profile)) ?? [];
+          await this.local?.forgetRemovedServers();
+          const servers = this.local?.boundTo(profile) ?? [];
           if (servers.length > 0)
             throw new AuthoredError("Main.errors.serversOnInstance", {
               names: servers.join(", "),
             });
           if (profile.id === this.profiles.active?.id) {
             this.assertCanLeave(null);
-            await this.leave();
-          }
-          if (await this.stillServed(profile.id))
-            await this.endSession(profile);
-          await this.profiles.remove(profile.id);
+            await this.moveTo(null, () => this.drop(profile));
+          } else await this.drop(profile);
           await this.syncLocal();
           return { ok: true, state: this.state() };
         }
@@ -362,13 +358,41 @@ export class LauncherHost {
       throw new AuthoredError("Main.errors.stopServersToSwitch");
   }
 
+  private async drop(profile: InstanceProfile): Promise<void> {
+    if (await this.stillServed(profile.id)) await this.endSession(profile);
+    await this.profiles.remove(profile.id);
+  }
+
+  /**
+   * Leaves the active profile, then binds the local servers to `next` and runs `change`. The bind
+   * is where the busy check and the switch are one step: it refuses while a server is in use, and
+   * once it has passed no server of the profile left can be started. The client is closed before
+   * it, so nothing queued on it can slip a start in between. A failure reconnects the profile
+   * left and surfaces its own error.
+   */
+  private async moveTo(
+    next: string | null,
+    change: () => Promise<void>,
+  ): Promise<void> {
+    await this.leave();
+    try {
+      await this.syncLocal(next);
+      await change();
+    } catch (error) {
+      await this.recheckActive().catch((recheckError: unknown) => {
+        log.error("instance", "Could not reconnect the instance left", {
+          error: recheckError,
+        });
+      });
+      throw error;
+    }
+  }
+
   private async activate(id: string): Promise<LauncherResult> {
     this.switching++;
     try {
-      if (this.profiles.active?.id !== id) {
-        await this.leave();
-        await this.profiles.select(id);
-      }
+      if (this.profiles.active?.id !== id)
+        await this.moveTo(id, () => this.profiles.select(id));
       await this.recheckActive();
     } finally {
       this.switching--;
@@ -406,13 +430,22 @@ export class LauncherHost {
     });
   }
 
-  /** Checks the active profile, connects or leaves it, and tells the local servers. */
   private async recheckActive(): Promise<void> {
     try {
       await this.recheckProfile();
-    } finally {
-      await this.syncLocal();
+    } catch (error) {
+      await this.syncLocal().catch((syncError: unknown) => {
+        log.error(
+          "instance",
+          "Local servers not bound to the active instance",
+          {
+            error: syncError,
+          },
+        );
+      });
+      throw error;
     }
+    await this.syncLocal();
   }
 
   private async recheckProfile(): Promise<void> {

@@ -35,20 +35,23 @@ afterEach(async () => {
 });
 
 /** Provisions a server of `instance` with an engine that issues the vector's link code. */
-async function enroll(instance: ActiveInstance) {
+async function enroll(instance: ActiveInstance, admittedRoot?: string | null) {
   const sent: string[] = [];
+  let issued = 0;
   let vault: string | null = null;
   const paper = {
     sendEnrollment: (code: string) => sent.push(code),
     snapshot: () => ({ running: false }),
   } as unknown as PaperProcess;
   const cloud = {
-    enrollment: () =>
-      Promise.resolve({
+    enrollment: () => {
+      issued++;
+      return Promise.resolve({
         token: "issued",
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         linkCommand: `/theatron link ${vector.code}`,
-      }),
+      });
+    },
   } as unknown as RuntimeCloud;
   const message = await rejection(
     provision({
@@ -56,6 +59,16 @@ async function enroll(instance: ActiveInstance) {
         id: crypto.randomUUID(),
         tenantId: crypto.randomUUID(),
         serverId: crypto.randomUUID(),
+        ...(admittedRoot === undefined
+          ? {}
+          : {
+              instance: {
+                instanceId: instance.instanceId,
+                apiOrigin: instance.apiOrigin,
+                panelOrigin: instance.panelOrigin,
+                rootFingerprint: admittedRoot,
+              },
+            }),
       } as Journal,
       directory,
       paper,
@@ -78,7 +91,7 @@ async function enroll(instance: ActiveInstance) {
       relaunch: () => Promise.resolve(),
     }),
   );
-  return { sent, message, vault };
+  return { sent, message, vault, issued };
 }
 
 test("a link code for the server's own instance reaches the plugin", async () => {
@@ -96,7 +109,7 @@ test("a link code pinning another root never reaches the plugin", async () => {
   });
   expect(sent).toEqual([]);
   expect(message).toBe(
-    `This link code belongs to another instance, not ${vector.engineUrl}. Copy it from the panel of this instance.`,
+    `${vector.engineUrl} answered with a link code for a different trust root or address. Linking was stopped and nothing was sent to the server.`,
   );
   expect(vault).toBeNull();
 });
@@ -107,11 +120,31 @@ test("a link code for another engine never reaches the plugin", async () => {
     apiOrigin: "https://api.theatron.example.org",
   });
   expect(sent).toEqual([]);
-  expect(message).toContain("belongs to another instance");
+  expect(message).toContain("a different trust root or address");
 });
 
 test("an instance that publishes no root links no server", async () => {
   const { sent, message } = await enroll({ ...own, rootFingerprint: null });
   expect(sent).toEqual([]);
-  expect(message).toContain("has no trust root");
+  expect(message).toContain("publishes no trust root");
+});
+
+test("a server admitted under another trust root is not enrolled", async () => {
+  const { sent, message, vault, issued } = await enroll(own, "00".repeat(32));
+  expect(sent).toEqual([]);
+  expect(issued).toBe(0);
+  expect(vault).toBeNull();
+  expect(message).toBe(
+    `${vector.engineUrl} now presents a different trust root than when this server was added, so it was not linked. Check that you reach the right instance.`,
+  );
+});
+
+test("a server admitted under the same trust root is enrolled", async () => {
+  const { sent } = await enroll(own, vector.rootFingerprint);
+  expect(sent).toEqual([vector.code]);
+});
+
+test("a server admitted without a published root is not held to one", async () => {
+  const { sent } = await enroll(own, null);
+  expect(sent).toEqual([vector.code]);
 });

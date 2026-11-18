@@ -2,6 +2,7 @@ import type { LauncherCommand, LauncherState } from "launcher/shared/ipc.ts";
 import type {
   LocalDirectoryView,
   LocalServerSettings,
+  LocalServerView,
 } from "launcher/shared/local-servers.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
 
@@ -11,6 +12,7 @@ import type { LocalServersPort } from "launcher/main/account/local-servers-port.
  */
 const LOCAL_CONTROL = [
   "localState",
+  "dismissLocalNotice",
   "consoleState",
   "sendCommand",
   "localSettings",
@@ -39,6 +41,16 @@ export interface LocalControlOutput {
   console?: NonNullable<LauncherState["localConsole"]>;
 }
 
+/** The open console, only while its server is still listed. */
+export function listedConsole(
+  console: LauncherState["localConsole"],
+  servers: readonly LocalServerView[],
+): LauncherState["localConsole"] {
+  return console && servers.some((server) => server.id === console.runtimeId)
+    ? console
+    : null;
+}
+
 /** Runs a local command; the caller has already decided the server may be controlled. */
 export async function controlLocally(
   local: LocalServersPort,
@@ -46,6 +58,9 @@ export async function controlLocally(
 ): Promise<LocalControlOutput> {
   switch (command.kind) {
     case "localState":
+      return {};
+    case "dismissLocalNotice":
+      local.dismissNotice();
       return {};
     case "listLocalDirectory":
       return {

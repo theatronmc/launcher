@@ -1,6 +1,7 @@
 import type { LocalServerView } from "launcher/shared/local-servers.ts";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { LocalServerGroup } from "launcher/renderer/features/local-server/components/local-server-group.tsx";
+import { OtherLocalServers } from "launcher/renderer/features/local-server/components/other-local-servers.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
@@ -60,21 +61,13 @@ export function LocalOnlyPage({
           onOpen={onOpen}
         />
       )}
-      {earlier.length > 0 && (
-        <LocalServerGroup
-          title={t("LocalGroups.earlierTitle")}
-          note={t("LocalGroups.earlierNote")}
-          servers={earlier}
-          busy={busy}
-          invokeLocked={invokeLocked}
-          onOpen={onOpen}
-        />
-      )}
-      {elsewhere > 0 && (
-        <p className="text-sm text-muted-foreground">
-          {t("LocalGroups.elsewhere", { count: elsewhere })}
-        </p>
-      )}
+      <OtherLocalServers
+        earlier={earlier}
+        elsewhere={elsewhere}
+        busy={busy}
+        invokeLocked={invokeLocked}
+        onOpen={onOpen}
+      />
     </div>
   );
 }

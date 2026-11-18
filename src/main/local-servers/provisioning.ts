@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LocalPhase } from "launcher/shared/local-servers.ts";
 import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
-import { discoveryProblemMessage } from "launcher/main/instance/discovery-problem.ts";
+import {
+  discoveryProblemMessage,
+  type DiscoveryProblem,
+} from "launcher/main/instance/discovery-problem.ts";
 import { checkLinkCode } from "launcher/main/instance/link-code.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
+import { t } from "launcher/main/platform/language.ts";
 import { log } from "launcher/main/platform/logger.ts";
 import type { SecretFile } from "launcher/main/platform/secret-file.ts";
 import type { PaperProcess } from "launcher/main/paper/paper-process.ts";
@@ -55,9 +59,32 @@ interface StoredEnrollment {
   linkCommand?: string;
 }
 
+/** An engine-issued code the launcher refuses is the instance's doing: nothing to copy or paste. */
+function issuedCodeMessage(problem: DiscoveryProblem, origin: string): string {
+  switch (problem.code) {
+    case "invalid-link-code":
+      return t("Main.local.linkCodeUnreadable", { origin });
+    case "foreign-link-code":
+      return t("Main.local.linkCodeForeign", { origin });
+    case "untrusted-instance":
+      return t("Main.local.linkCodeUntrusted", { origin });
+    default:
+      return discoveryProblemMessage(problem);
+  }
+}
+
 /** Sends the link code to the running plugin, reusing a stored one that is still valid. */
 async function enroll(host: ProvisioningHost, vault: SecretFile) {
   const { journal, cloud, signal } = host;
+  const { apiOrigin, rootFingerprint } = host.instance();
+  const admittedRoot = journal.instance?.rootFingerprint;
+  if (admittedRoot && admittedRoot !== rootFingerprint) {
+    await vault.clear();
+    log.warn("local", "Trust root changed since the server was admitted", {
+      runtime: journal.id,
+    });
+    throw new AuthoredError("Main.local.rootChanged", { origin: apiOrigin });
+  }
   const stored = await vault.read();
   const kept = stored ? (JSON.parse(stored) as StoredEnrollment) : null;
   let linkCommand: string;
@@ -83,7 +110,6 @@ async function enroll(host: ProvisioningHost, vault: SecretFile) {
   }
   signal.throwIfAborted();
   const code = linkCommand.slice("/theatron link ".length);
-  const { apiOrigin, rootFingerprint } = host.instance();
   const checked = checkLinkCode(code, {
     apiOrigin,
     trust: rootFingerprint === null ? null : { rootFingerprint },
@@ -94,7 +120,7 @@ async function enroll(host: ProvisioningHost, vault: SecretFile) {
       runtime: journal.id,
       problem: checked.problem.code,
     });
-    throw AuthoredError.worded(discoveryProblemMessage(checked.problem));
+    throw AuthoredError.worded(issuedCodeMessage(checked.problem, apiOrigin));
   }
   host.paper.sendEnrollment(code);
 }

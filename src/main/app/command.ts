@@ -24,6 +24,7 @@ export function parseCommand(input: unknown): LauncherCommand {
     (v.kind === "state" ||
       v.kind === "localState" ||
       v.kind === "localOptions" ||
+      v.kind === "dismissLocalNotice" ||
       v.kind === "logout" ||
       v.kind === "cancelOAuth") &&
     keys("kind")

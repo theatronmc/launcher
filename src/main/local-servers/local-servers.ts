@@ -5,13 +5,17 @@ import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases
 import type {
   CreateLocalServer,
   LocalConsoleState,
+  LocalNotice,
   LocalOptions,
   LocalPhase,
   LocalServerSettings,
   LocalServerView,
 } from "launcher/shared/local-servers.ts";
 import { SharingRefused } from "launcher/shared/sharing-refused.ts";
-import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
+import {
+  sameInstance,
+  type ActiveInstance,
+} from "launcher/main/instance/active-instance.ts";
 import { relayEndpoint } from "launcher/main/instance/origins.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
@@ -43,6 +47,7 @@ import {
   backupV1Journal,
   exists,
   JOURNAL_FILE,
+  journalInstance,
   loadJournals,
   saveJournal,
   UUID,
@@ -66,9 +71,6 @@ import { provision } from "launcher/main/local-servers/provisioning.ts";
 
 /** Who asked a server to stop, for the log's timeline. */
 type StopReason = "user" | "restart" | "quit";
-
-/** Whether a listed server belongs to the active instance, or comes from an earlier launcher. */
-export type LocalBinding = "instance" | "earlier";
 
 export interface LocalServersOptions {
   root: string;
@@ -100,6 +102,7 @@ export class LocalServers {
   private unreadableJournals = false;
   private saved: readonly ActiveInstance[] = [];
   private active: ActiveInstance | null = null;
+  private notice: LocalNotice | null = null;
   private readonly root: string;
   private readonly cloud: RuntimeCloud;
   private readonly secret: (path: string) => SecretFile;
@@ -192,26 +195,18 @@ export class LocalServers {
     return runtime;
   }
 
-  /** The saved instance a server belongs to; undefined for an earlier launcher's or an unsaved one. */
   private instanceOf(journal: Journal): ActiveInstance | undefined {
     const bound = journal.instance;
     return bound
-      ? this.saved.find(
-          (instance) =>
-            instance.instanceId === bound.instanceId &&
-            instance.apiOrigin === bound.apiOrigin,
-        )
+      ? this.saved.find((instance) => sameInstance(instance, bound))
       : undefined;
   }
 
   private onActive(journal: Journal): boolean {
-    const bound = journal.instance;
-    const active = this.active;
     return (
-      !!bound &&
-      !!active &&
-      bound.instanceId === active.instanceId &&
-      bound.apiOrigin === active.apiOrigin
+      !!journal.instance &&
+      !!this.active &&
+      sameInstance(journal.instance, this.active)
     );
   }
 
@@ -219,49 +214,38 @@ export class LocalServers {
     return !runtime.journal.instance || this.onActive(runtime.journal);
   }
 
-  /**
-   * The instance a server's requests, engine address, link code and relay belong to: its own,
-   * which must be the active one. An earlier launcher's server has none to use.
-   */
   private ownInstance(runtime: LocalRuntime): ActiveInstance {
     if (!runtime.journal.instance)
       throw new AuthoredError("Main.local.earlierServer");
-    const active = this.active;
-    if (!active || !this.onActive(runtime.journal))
+    if (!this.active || !this.onActive(runtime.journal))
       throw new AuthoredError("Main.local.otherInstance");
-    return active;
+    return this.active;
   }
 
-  /** The active client, refused for a server that does not belong to the active instance. */
   private cloudOf(runtime: LocalRuntime): RuntimeCloud {
     const cloud = this.cloud;
-    const own = () => this.ownInstance(runtime);
+    const guarded = <
+      K extends Exclude<keyof RuntimeCloud, "publicAddressToken">,
+    >(
+      key: K,
+    ) =>
+      (async (...args: Parameters<RuntimeCloud[K]>) => {
+        this.ownInstance(runtime);
+        return Reflect.apply(cloud[key], cloud, args) as ReturnType<
+          RuntimeCloud[K]
+        >;
+      }) as RuntimeCloud[K];
     return {
-      authorize: async (tenantId, allowOffline) => {
-        own();
-        await cloud.authorize(tenantId, allowOffline);
-      },
-      admit: async (tenantId, request) => {
-        own();
-        return cloud.admit(tenantId, request);
-      },
-      enrollment: async (tenantId, serverId) => {
-        own();
-        return cloud.enrollment(tenantId, serverId);
-      },
-      link: async (tenantId, serverId) => {
-        own();
-        return cloud.link(tenantId, serverId);
-      },
-      extensions: async (tenantId, serverId) => {
-        own();
-        return cloud.extensions(tenantId, serverId);
-      },
+      authorize: guarded("authorize"),
+      admit: guarded("admit"),
+      enrollment: guarded("enrollment"),
+      link: guarded("link"),
+      extensions: guarded("extensions"),
       publicAddressToken: async (tenantId, serverId) => {
         try {
-          own();
+          this.ownInstance(runtime);
         } catch {
-          throw new SharingRefused("signed_out");
+          throw new SharingRefused("other_instance");
         }
         return cloud.publicAddressToken(tenantId, serverId);
       },
@@ -275,7 +259,6 @@ export class LocalServers {
     return { host, port, ca: this.relayCa };
   }
 
-  /** Builds the server's Online Sharing on its own instance's relay, when that relay changed. */
   private rebuildSharing(runtime: LocalRuntime): void {
     const relay = this.relayOf(runtime);
     const key = relay ? `${relay.host}:${String(relay.port)}` : undefined;
@@ -289,7 +272,7 @@ export class LocalServers {
       runtime.sharing?.start();
   }
 
-  private inUse(runtime: LocalRuntime): boolean {
+  private occupied(runtime: LocalRuntime): boolean {
     return (
       !!runtime.operation ||
       !!runtime.stopping ||
@@ -298,7 +281,13 @@ export class LocalServers {
   }
 
   busy(): boolean {
-    return [...this.runtimes.values()].some((runtime) => this.inUse(runtime));
+    return [...this.runtimes.values()].some((runtime) =>
+      this.occupied(runtime),
+    );
+  }
+
+  inUse(id: string): boolean {
+    return this.occupied(this.find(id));
   }
 
   /**
@@ -339,20 +328,17 @@ export class LocalServers {
     );
     if (matches.length !== 1) return;
     const [instance] = matches as [ActiveInstance];
+    let migrated = 0;
     for (const runtime of this.runtimes.values()) {
       const j = runtime.journal;
       if (j.instance) continue;
       try {
         await backupV1Journal(this.directory(runtime), this.now());
         j.v = 2;
-        j.instance = {
-          instanceId: instance.instanceId,
-          apiOrigin: instance.apiOrigin,
-          panelOrigin: instance.panelOrigin,
-          rootFingerprint: instance.rootFingerprint,
-        };
+        j.instance = journalInstance(instance);
         j.bound = "migrated";
         await this.save(runtime);
+        migrated++;
         log.info("local", "Earlier server bound to its instance", {
           runtime: j.id,
           profile: instance.profileId,
@@ -367,6 +353,23 @@ export class LocalServers {
         });
       }
     }
+    if (migrated > 0) this.noteMigration(migrated, instance);
+  }
+
+  private noteMigration(count: number, instance: ActiveInstance): void {
+    const host = new URL(instance.panelOrigin).host;
+    this.notice = {
+      host,
+      count: (this.notice?.host === host ? this.notice.count : 0) + count,
+    };
+  }
+
+  localNotice(): LocalNotice | null {
+    return this.notice;
+  }
+
+  dismissNotice(): void {
+    this.notice = null;
   }
 
   private find(id: string): LocalRuntime {
@@ -376,8 +379,7 @@ export class LocalServers {
     return runtime;
   }
 
-  /** How a listed server may be controlled: through its instance, or locally only. */
-  bindingOf(id: string): LocalBinding {
+  bindingOf(id: string): "instance" | "earlier" {
     return this.find(id).journal.instance ? "instance" : "earlier";
   }
 
@@ -388,32 +390,28 @@ export class LocalServers {
     ).length;
   }
 
-  /**
-   * The names of the servers bound to `instance`, whose folders still hold a journal. A server
-   * whose folder was deleted while it was stopped is forgotten here.
-   */
-  async boundTo(
+  boundTo(
     instance: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
-  ): Promise<string[]> {
-    const names: string[] = [];
+  ): string[] {
+    return [...this.runtimes.values()]
+      .filter(
+        ({ journal }) =>
+          journal.instance && sameInstance(journal.instance, instance),
+      )
+      .map(({ journal }) => journal.name);
+  }
+
+  /** Forgets the servers whose folder was deleted while they were stopped. */
+  async forgetRemovedServers(): Promise<void> {
     for (const [id, runtime] of this.runtimes) {
-      const bound = runtime.journal.instance;
       if (
-        bound?.instanceId !== instance.instanceId ||
-        bound.apiOrigin !== instance.apiOrigin
+        this.occupied(runtime) ||
+        (await exists(join(this.directory(runtime), JOURNAL_FILE)))
       )
         continue;
-      if (
-        !this.inUse(runtime) &&
-        !(await exists(join(this.directory(runtime), JOURNAL_FILE)))
-      ) {
-        this.runtimes.delete(id);
-        log.info("local", "Server folder removed; forgotten", { runtime: id });
-        continue;
-      }
-      names.push(runtime.journal.name);
+      this.runtimes.delete(id);
+      log.info("local", "Server folder removed; forgotten", { runtime: id });
     }
-    return names;
   }
 
   private directory(runtime: LocalRuntime) {
@@ -513,7 +511,8 @@ export class LocalServers {
 
   /**
    * The active instance's servers, only those of `tenantIds` when it is given, and every earlier
-   * launcher's server.
+   * launcher's server. A server in use is always listed: it stays stoppable whatever the account
+   * administers.
    */
   views(tenantIds: readonly string[] | null): LocalServerView[] {
     const lan = lanIPv4(networkInterfaces());
@@ -523,7 +522,8 @@ export class LocalServers {
           this.listed(runtime) &&
           (!runtime.journal.instance ||
             tenantIds === null ||
-            tenantIds.includes(runtime.journal.tenantId)),
+            tenantIds.includes(runtime.journal.tenantId) ||
+            this.occupied(runtime)),
       )
       .map((runtime) => {
         const j = runtime.journal;
@@ -604,12 +604,7 @@ export class LocalServers {
     const journal: Journal = {
       v: 2,
       id: input.requestId,
-      instance: {
-        instanceId: instance.instanceId,
-        apiOrigin: instance.apiOrigin,
-        panelOrigin: instance.panelOrigin,
-        rootFingerprint: instance.rootFingerprint,
-      },
+      instance: journalInstance(instance),
       bound: "admitted",
       tenantId,
       serverId: null,
@@ -671,6 +666,8 @@ export class LocalServers {
 
   requestControl(id: string, action: "stop" | "restart") {
     const runtime = this.find(id);
+    if (action === "restart" && !runtime.journal.instance)
+      throw new AuthoredError("Main.local.earlierServer");
     this.forServer(runtime, () => {
       void (action === "stop" ? this.stop(id, "user") : this.restart(id)).catch(
         (error: unknown) => {

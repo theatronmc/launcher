@@ -4,28 +4,30 @@ import type {
   CreateLocalServer,
   LocalConsoleState,
   LocalDirectoryView,
+  LocalNotice,
   LocalOptions,
   LocalServerSettings,
   LocalServerView,
 } from "launcher/shared/local-servers.ts";
 
+export type LocalBinding = "instance" | "earlier";
+
 /** What the launcher asks of the local servers; the app wires the real ones in. */
 export interface LocalServersPort {
   readonly recoveryWarning: string | null;
   tenantOf(runtimeId: string): string;
+  bindingOf(runtimeId: string): LocalBinding;
   /**
-   * Through its instance, for a server of the active one; locally only, for an earlier
-   * launcher's. Throws for a server that is not listed.
+   * The active instance's servers, of `tenantIds` only when given, every earlier one, and any
+   * server in use.
    */
-  bindingOf(runtimeId: string): "instance" | "earlier";
-  /** The active instance's servers, of `tenantIds` only when given, and every earlier one. */
   views(tenantIds: readonly string[] | null): LocalServerView[];
   /** How many servers belong to other instances. */
   elsewhere(): number;
-  /** The names of the servers bound to `instance`. */
-  boundTo(
-    instance: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
-  ): Promise<string[]>;
+  boundTo(instance: Pick<ActiveInstance, "instanceId" | "apiOrigin">): string[];
+  forgetRemovedServers(): Promise<void>;
+  localNotice(): LocalNotice | null;
+  dismissNotice(): void;
   filesystem(runtimeId: string): {
     list(runtimeId: string, path: string): Promise<LocalDirectoryView>;
     open(path: string, reveal?: boolean): Promise<void>;
@@ -49,6 +51,8 @@ export interface LocalServersPort {
   accountChanged(signedIn: boolean): void;
   /** Whether any server is running, or being prepared or stopped. */
   busy(): boolean;
+  /** Whether this server is running, or being prepared or stopped. */
+  inUse(runtimeId: string): boolean;
   /**
    * The saved instances and the active profile, whatever its state: its servers stay listed and
    * locally controllable. Refused while a server is in use and the active profile would change.

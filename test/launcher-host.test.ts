@@ -12,6 +12,7 @@ import { NativeOAuth } from "launcher/main/account/native-oauth.ts";
 import { sessionStore } from "launcher/main/account/session-store.ts";
 import { parseCommand } from "launcher/main/app/command.ts";
 import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
+import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
 import {
   fakeInstance,
@@ -43,13 +44,19 @@ afterEach(async () => {
 
 function localServers(busy = false, names: string[] = []) {
   const bound: (ActiveInstance | null)[] = [];
+  const state = { busy, onLeave: undefined as (() => void) | undefined };
+  let active: string | null | undefined;
   const port: LocalServersPort = {
     recoveryWarning: null,
     tenantOf: () => "",
     bindingOf: () => "instance",
     views: () => [],
     elsewhere: () => 0,
-    boundTo: () => Promise.resolve(names),
+    boundTo: () => names,
+    forgetRemovedServers: () => Promise.resolve(),
+    localNotice: () => null,
+    dismissNotice: () => undefined,
+    inUse: () => state.busy,
     filesystem: () => {
       throw new Error("unused");
     },
@@ -66,9 +73,14 @@ function localServers(busy = false, names: string[] = []) {
     setOnlineSharing: () => Promise.resolve(),
     resume: () => undefined,
     requestControl: () => undefined,
-    accountChanged: () => undefined,
-    busy: () => busy,
+    accountChanged: () => state.onLeave?.(),
+    busy: () => state.busy,
     bindInstances: (saved, activeProfileId) => {
+      if (state.busy && active !== undefined && activeProfileId !== active)
+        return Promise.reject(
+          new AuthoredError("Main.errors.stopServersToSwitch"),
+        );
+      active = activeProfileId;
       bound.push(
         saved.find((instance) => instance.profileId === activeProfileId) ??
           null,
@@ -76,7 +88,7 @@ function localServers(busy = false, names: string[] = []) {
       return Promise.resolve();
     },
   };
-  return { port, bound };
+  return { port, bound, state };
 }
 
 /** Profiles for `instances`, each signed in with its own refresh token, the first one active. */
@@ -259,13 +271,46 @@ describe("one active instance at a time", () => {
     expect(refused.ok).toBe(false);
   });
 
+  test("a server started while the switch is leaving refuses it, and the profile left stays connected", async () => {
+    const [profileA, profileB] = await seed(a, b);
+    const local = localServers();
+    const { launcher, profiles } = await host(local);
+    expect(expectOk(await launcher.invoke({ kind: "state" })).user?.id).toBe(
+      "user-a",
+    );
+    local.state.onLeave = () => {
+      local.state.busy = true;
+    };
+
+    const refused = await launcher.invoke({
+      kind: "selectProfile",
+      profileId: profileB,
+    });
+    expect(refused.ok ? "" : refused.message).toBe(
+      "Stop your local servers before switching instance.",
+    );
+    local.state.onLeave = undefined;
+    expect(profiles.active?.id).toBe(profileA);
+    expect(launcher.activeInstance()?.apiOrigin).toBe(a.origin);
+    expect(local.bound.at(-1)?.profileId).toBe(profileA);
+    expect(expectOk(await launcher.invoke({ kind: "state" })).user?.id).toBe(
+      "user-a",
+    );
+    expect(foreign(b)).toEqual([]);
+    expect(b.credentials()).toEqual([]);
+  });
+
   test("the bound instance follows the active profile, relay included", async () => {
     const [profileA, profileB] = await seed(a, b);
     const { launcher, local } = await host();
     await launcher.invoke({ kind: "selectProfile", profileId: profileB });
-    const bound = local.bound.filter((instance) => instance !== null);
+    const bound = local.bound.filter(
+      (instance, index) =>
+        instance !== null &&
+        instance.profileId !== local.bound[index - 1]?.profileId,
+    );
     expect(
-      bound.map((instance) => [instance.profileId, instance.relayEndpoint]),
+      bound.map((instance) => [instance?.profileId, instance?.relayEndpoint]),
     ).toEqual([
       [profileA, "relay-a.example:7443"],
       [profileB, null],

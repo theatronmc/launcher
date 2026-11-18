@@ -13,6 +13,7 @@ import type { LocalPhase } from "launcher/shared/local-servers.ts";
 import { isRecord, isString } from "launcher/shared/core/guards.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { log } from "launcher/main/platform/logger.ts";
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import type { RuntimeArtifacts } from "launcher/main/paper/artifacts.ts";
 
 export const UUID =
@@ -26,6 +27,15 @@ export interface JournalInstance {
   apiOrigin: string;
   panelOrigin: string;
   rootFingerprint: string | null;
+}
+
+export function journalInstance(instance: ActiveInstance): JournalInstance {
+  return {
+    instanceId: instance.instanceId,
+    apiOrigin: instance.apiOrigin,
+    panelOrigin: instance.panelOrigin,
+    rootFingerprint: instance.rootFingerprint,
+  };
 }
 
 /**
@@ -58,7 +68,7 @@ export interface Journal {
 }
 
 export const JOURNAL_FILE = "launcher.json";
-export const V1_BACKUP_PREFIX = `${JOURNAL_FILE}.v1-backup-`;
+const V1_BACKUP_PREFIX = `${JOURNAL_FILE}.v1-backup-`;
 
 export async function exists(path: string): Promise<boolean> {
   try {

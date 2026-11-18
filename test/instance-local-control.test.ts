@@ -10,6 +10,7 @@ import { sessionStore } from "launcher/main/account/session-store.ts";
 import { LauncherHost } from "launcher/main/app/launcher-host.ts";
 import { parseCommand } from "launcher/main/app/command.ts";
 import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
+import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import {
   fakeInstance,
@@ -110,7 +111,9 @@ async function server(name: string, instance?: FakeInstance): Promise<string> {
   return id;
 }
 
-async function host() {
+async function host(
+  wrap: (cloud: RuntimeCloud) => RuntimeCloud = (cloud) => cloud,
+) {
   const profiles = new InstanceProfiles({ directory });
   const launcher = new LauncherHost({
     profiles,
@@ -132,7 +135,7 @@ async function host() {
   await launcher.initialize();
   local = new LocalServers({
     root: join(directory, "local-servers"),
-    cloud: launcher.runtimeCloud(),
+    cloud: wrap(launcher.runtimeCloud()),
     secret: plainSecret,
   });
   await local.initialize();
@@ -299,5 +302,92 @@ describe("servers stay with the instance that admitted them", () => {
     ).state;
     expect(removed.profiles).toEqual([]);
     expect(removed.localServers.map((row) => row.name)).toEqual(["Vecchio"]);
+  });
+});
+
+describe("Stop always works", () => {
+  test("for a running server, through a pending sign-in and without administering its workspace", async () => {
+    await seed([a]);
+    const bound = await server("Regno", a);
+    let fail: (error: Error) => void = () => undefined;
+    const launcher = await host((cloud) => ({
+      ...cloud,
+      authorize: () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    }));
+    expect(
+      expectOk(await launcher.invoke({ kind: "state" })).state.localServers,
+    ).toEqual([]);
+
+    local.resume(bound);
+    const running = expectOk(
+      await launcher.invoke({ kind: "localState" }),
+    ).state;
+    expect(running.localServers.map((row) => row.id)).toEqual([bound]);
+
+    const tenants = a.requests.filter(
+      (request) => request.path === "/api/tenants",
+    ).length;
+    const release = a.hold("/api/tenants");
+    const refreshing = launcher.invoke({ kind: "state" });
+    while (
+      a.requests.filter((request) => request.path === "/api/tenants").length ===
+      tenants
+    )
+      await Bun.sleep(5);
+    const signIn = launcher.invoke({ kind: "loginBrowser" });
+    await Bun.sleep(20);
+
+    expectOk(await launcher.invoke({ kind: "consoleState", runtimeId: bound }));
+    const stopping = expectOk(
+      await launcher.invoke({ kind: "stopLocal", runtimeId: bound }),
+    ).state;
+    expect(stopping.localServers.map((row) => row.phase)).toEqual(["stopping"]);
+
+    release();
+    await refreshing;
+    await Bun.sleep(20);
+    await launcher.invoke({ kind: "cancelOAuth" });
+    expect((await signIn).ok).toBe(false);
+    fail(new Error("stopped"));
+  });
+
+  test("for a server of the earlier launcher, while a switch is in progress", async () => {
+    const [, profileB] = await seed([a, b], []);
+    const earlier = await server("Vecchio");
+    const launcher = await host();
+    const release = b.hold("/.well-known/theatron-instance");
+    const discoveries = () =>
+      b.requests.filter(
+        (request) => request.path === "/.well-known/theatron-instance",
+      ).length;
+    const before = discoveries();
+    const switching = launcher.invoke({
+      kind: "selectProfile",
+      profileId: profileB,
+    });
+    while (discoveries() === before) await Bun.sleep(5);
+
+    expectOk(
+      await launcher.invoke({ kind: "consoleState", runtimeId: earlier }),
+    );
+    expectOk(await launcher.invoke({ kind: "stopLocal", runtimeId: earlier }));
+    release();
+    expectOk(await switching);
+  });
+});
+
+describe("servers from an earlier launcher", () => {
+  test("are not restarted: the refusal comes before anything stops", async () => {
+    await seed([a], []);
+    const earlier = await server("Vecchio");
+    const launcher = await host();
+    expect(
+      failure(
+        await launcher.invoke({ kind: "restartLocal", runtimeId: earlier }),
+      ),
+    ).toContain("Add the instance it was created on");
   });
 });

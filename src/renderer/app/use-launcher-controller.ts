@@ -34,6 +34,7 @@ const initialState = (): LauncherState => ({
   totalServers: 0,
   localServers: [],
   localElsewhere: 0,
+  localNotice: null,
   localOptions: null,
   localConsole: null,
   connection: "connected",

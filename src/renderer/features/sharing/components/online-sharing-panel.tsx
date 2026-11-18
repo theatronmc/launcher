@@ -15,6 +15,7 @@ import type { InvokeUnlocked } from "launcher/renderer/types/launcher.ts";
 const STOPPED: Record<SharingStopReason, MessageKey> = {
   taken_over: "Sharing.stopped.taken_over",
   signed_out: "Sharing.stopped.signed_out",
+  other_instance: "Sharing.stopped.other_instance",
   not_allowed: "Sharing.stopped.not_allowed",
   address_in_use: "Sharing.stopped.address_in_use",
   bad_token: "Sharing.stopped.bad_token",

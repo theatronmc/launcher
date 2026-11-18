@@ -16,6 +16,13 @@ export interface ActiveInstance {
   rootFingerprint: string | null;
 }
 
+export function sameInstance(
+  a: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
+  b: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
+): boolean {
+  return a.instanceId === b.instanceId && a.apiOrigin === b.apiOrigin;
+}
+
 export function activeInstance(profile: InstanceProfile): ActiveInstance {
   return {
     profileId: profile.id,

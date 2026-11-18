@@ -175,6 +175,9 @@ describe("an earlier launcher's servers", () => {
       server.journal,
     );
     expect(await folderHashes(server.directory)).toEqual(before);
+    expect(local.localNotice()).toEqual({ count: 1, host: "theatronmc.com" });
+    local.dismissNotice();
+    expect(local.localNotice()).toBeNull();
 
     // Bound to the Cloud instance, it is not listed under the active self-hosted one.
     expect(local.views(null)).toEqual([]);
@@ -191,6 +194,7 @@ describe("an earlier launcher's servers", () => {
     const again = servers();
     await again.initialize();
     await again.bindInstances([cloudInstance], cloudInstance.profileId);
+    expect(again.localNotice()).toBeNull();
     expect(await backups(server.directory)).toEqual([backup]);
     expect(await folderHashes(server.directory)).toEqual(before);
     await again.shutdown();
@@ -213,6 +217,10 @@ describe("an earlier launcher's servers", () => {
     expect(await rejection(local.setOnlineSharing(server.id, true))).toContain(
       "Add the instance it was created on",
     );
+    expect(() => {
+      local.requestControl(server.id, "restart");
+    }).toThrow("Add the instance it was created on");
+    expect(local.localNotice()).toBeNull();
     local.requestControl(server.id, "stop");
     await local.shutdown();
 
@@ -361,11 +369,51 @@ describe("a server created by this launcher", () => {
       { targetId: "t", minecraftVersion: "1.21.10" } as never,
     );
     while (local.views(null).some((row) => row.busy)) await Bun.sleep(5);
-    expect(await local.boundTo(selfHosted)).toEqual(["Da eliminare"]);
-    expect(await local.boundTo(cloudInstance)).toEqual([]);
+    expect(local.boundTo(selfHosted)).toEqual(["Da eliminare"]);
+    expect(local.boundTo(cloudInstance)).toEqual([]);
     await rm(join(root, requestId), { recursive: true });
-    expect(await local.boundTo(selfHosted)).toEqual([]);
+    expect(local.boundTo(selfHosted)).toEqual(["Da eliminare"]);
+    await local.forgetRemovedServers();
+    expect(local.boundTo(selfHosted)).toEqual([]);
     expect(local.views(null)).toEqual([]);
+    await local.shutdown();
+  });
+});
+
+describe("a server in use", () => {
+  test("stays listed and stoppable when the account does not administer its workspace", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const local = servers(LEGACY_API, {
+      ...offline,
+      authorize: () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    });
+    await local.initialize();
+    await local.bindInstances([selfHosted], selfHosted.profileId);
+    const requestId = crypto.randomUUID();
+    await local.create(
+      crypto.randomUUID(),
+      {
+        requestId,
+        name: "In corso",
+        ramMb: 1024,
+        targetId: "t",
+        eulaAccepted: true,
+      },
+      { targetId: "t", minecraftVersion: "1.21.10" } as never,
+    );
+    expect(local.inUse(requestId)).toBe(true);
+    expect(local.views(["another-tenant"]).map((row) => row.id)).toEqual([
+      requestId,
+    ]);
+
+    local.requestControl(requestId, "stop");
+    fail(new Error("stopped"));
+    while (local.inUse(requestId)) await Bun.sleep(5);
+    expect(local.views(["another-tenant"])).toEqual([]);
+    expect(local.views(null).map((row) => row.id)).toEqual([requestId]);
     await local.shutdown();
   });
 });

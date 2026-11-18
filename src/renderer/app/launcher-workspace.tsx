@@ -15,8 +15,9 @@ import { InstallationDock } from "launcher/renderer/features/local-server/compon
 import { LocalCreateDialog } from "launcher/renderer/features/local-server/components/local-create-dialog.tsx";
 import { LocalFilesystemPage } from "launcher/renderer/features/local-server/components/local-filesystem-page.tsx";
 import { LocalOnlyPage } from "launcher/renderer/features/local-server/components/local-only-page.tsx";
-import { LocalServerGroup } from "launcher/renderer/features/local-server/components/local-server-group.tsx";
+import { LocalMigrationNotice } from "launcher/renderer/features/local-server/components/local-migration-notice.tsx";
 import { LocalServerPage } from "launcher/renderer/features/local-server/components/local-server-page.tsx";
+import { OtherLocalServers } from "launcher/renderer/features/local-server/components/other-local-servers.tsx";
 import { BedrockPanel } from "launcher/renderer/features/sharing/components/bedrock-panel.tsx";
 import { OnlineSharingPanel } from "launcher/renderer/features/sharing/components/online-sharing-panel.tsx";
 import { FeedbackAlert } from "launcher/renderer/app/feedback-alert.tsx";
@@ -156,21 +157,13 @@ export function LauncherWorkspace({
             />
           }
         />
-        {earlier.length > 0 && (
-          <LocalServerGroup
-            title={t("LocalGroups.earlierTitle")}
-            note={t("LocalGroups.earlierNote")}
-            servers={earlier}
-            busy={busy}
-            invokeLocked={invokeLocked}
-            onOpen={openLocal}
-          />
-        )}
-        {state.localElsewhere > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {t("LocalGroups.elsewhere", { count: state.localElsewhere })}
-          </p>
-        )}
+        <OtherLocalServers
+          earlier={earlier}
+          elsewhere={state.localElsewhere}
+          busy={busy}
+          invokeLocked={invokeLocked}
+          onOpen={openLocal}
+        />
       </>
     );
   } else if (localPage === "filesystem") {
@@ -286,6 +279,13 @@ export function LauncherWorkspace({
               />
             )}
             {feedbackText && <FeedbackAlert text={feedbackText} />}
+            {state.localNotice && (
+              <LocalMigrationNotice
+                notice={state.localNotice}
+                busy={busy}
+                invokeLocked={invokeLocked}
+              />
+            )}
             {state.localRecoveryWarning && (
               <p
                 role="alert"

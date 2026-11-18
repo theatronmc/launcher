@@ -27,6 +27,7 @@ import {
 import {
   controlLocally,
   isLocalControl,
+  listedConsole,
 } from "launcher/main/account/local-control.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
 import {
@@ -58,6 +59,7 @@ export interface LauncherClientOptions {
 
 const LOCAL_COMMANDS = new Set<LauncherCommand["kind"]>([
   "localState",
+  "dismissLocalNotice",
   "consoleState",
   "localSettings",
   "updateLocalSettings",
@@ -165,26 +167,18 @@ export class LauncherClient {
     return this.snapshot();
   }
 
-  /**
-   * Signed in, the local servers of the workspaces this account administers; signed out, every
-   * server of this instance, for local control only.
-   */
   private snapshot(): LauncherState {
     const admins = this.state.user
       ? this.state.tenants.filter(isTenantAdmin).map((tenant) => tenant.id)
       : null;
     const localServers = this.local?.views(admins) ?? [];
-    const console = this.state.localConsole;
     return structuredClone({
       ...this.state,
       language: this.syncLanguage(),
-      localConsole:
-        console &&
-        localServers.some((server) => server.id === console.runtimeId)
-          ? console
-          : null,
+      localConsole: listedConsole(this.state.localConsole, localServers),
       localServers,
       localElsewhere: this.local?.elsewhere() ?? 0,
+      localNotice: this.local?.localNotice() ?? null,
       localRecoveryWarning: this.local?.recoveryWarning ?? null,
     });
   }
@@ -201,17 +195,17 @@ export class LauncherClient {
       throw new ApiError(403);
   }
 
-  /**
-   * Local control of a listed server: signed out, or for an earlier launcher's server, its journal
-   * is enough; signed in, the account must administer its workspace.
-   */
   private assertLocalControl(runtimeId: string) {
     const local = this.requireLocal();
-    if (local.bindingOf(runtimeId) === "earlier" || !this.state.user) return;
+    if (
+      local.bindingOf(runtimeId) === "earlier" ||
+      !this.state.user ||
+      local.inUse(runtimeId)
+    )
+      return;
     this.assertLocalAuthority(local.tenantOf(runtimeId));
   }
 
-  /** An action that goes through the server's instance: only for a server of this one. */
   private assertInstanceControl(runtimeId: string) {
     const local = this.requireLocal();
     if (local.bindingOf(runtimeId) !== "instance")
@@ -382,10 +376,11 @@ export class LauncherClient {
           "runtimeId" in command ? command.runtimeId : undefined;
         const started = Date.now();
         try {
-          // Signed out, local control rests on the journal alone, so a sign-in in progress
-          // does not hold up a Stop.
+          // Signed out, or for a server in use, local control rests on the journal alone, so a
+          // sign-in in progress does not hold up a Stop.
           const accountBound = () =>
-            !isLocalControl(command) || this.state.user !== null;
+            !isLocalControl(command) ||
+            (this.state.user !== null && !this.serverInUse(runtimeId));
           const changed = () =>
             this.authChanging > 0 || epoch !== this.sessionEpoch;
           if (local && accountBound() && changed())
@@ -394,10 +389,9 @@ export class LauncherClient {
           if (local) {
             if (accountBound() && changed())
               throw new AuthoredError("Main.errors.accountChanged");
-            if ("runtimeId" in command) {
-              if (isLocalControl(command))
-                this.assertLocalControl(command.runtimeId);
-              else this.assertInstanceControl(command.runtimeId);
+            if (runtimeId !== undefined && accountBound()) {
+              if (isLocalControl(command)) this.assertLocalControl(runtimeId);
+              else this.assertInstanceControl(runtimeId);
             }
           }
           if (polled)
@@ -449,6 +443,10 @@ export class LauncherClient {
     return run;
   }
 
+  private serverInUse(runtimeId: string | undefined): boolean {
+    return runtimeId !== undefined && !!this.local?.inUse(runtimeId);
+  }
+
   private requireLocal(): LocalServersPort {
     if (!this.local) throw new ApiError(404);
     return this.local;
@@ -457,12 +455,13 @@ export class LauncherClient {
   private async execute(
     command: LauncherCommand,
   ): Promise<CommandOutput | undefined> {
-    if (command.kind === "localState") return;
     if (isLocalControl(command)) {
-      const consoleCommand =
-        command.kind === "consoleState" || command.kind === "sendCommand";
-      if (consoleCommand) this.state.localConsole = null;
-      this.assertLocalControl(command.runtimeId);
+      if ("runtimeId" in command) {
+        const consoleCommand =
+          command.kind === "consoleState" || command.kind === "sendCommand";
+        if (consoleCommand) this.state.localConsole = null;
+        this.assertLocalControl(command.runtimeId);
+      }
       const { console, ...output } = await controlLocally(
         this.requireLocal(),
         command,
