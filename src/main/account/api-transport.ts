@@ -1,7 +1,11 @@
 import type { Session } from "launcher/shared/core/auth.ts";
 import { configuredOrigin } from "launcher/main/instance/origins.ts";
 import { errorCode, log } from "launcher/main/platform/logger.ts";
-import { ApiError, TransportError } from "launcher/main/account/api-errors.ts";
+import {
+  ApiError,
+  engineMessage,
+  TransportError,
+} from "launcher/main/account/api-errors.ts";
 
 export interface RequestOptions {
   retry?: boolean;
@@ -82,7 +86,13 @@ export class ApiTransport {
     }
     if ([502, 503, 504].includes(response.status))
       throw new TransportError("Theatron temporarily unavailable");
-    if (!response.ok) throw new ApiError(response.status);
+    if (!response.ok)
+      throw new ApiError(
+        response.status,
+        response.status < 500
+          ? engineMessage(await response.json().catch(() => undefined))
+          : undefined,
+      );
     return response.status === 204
       ? (undefined as T)
       : ((await response.json()) as T);

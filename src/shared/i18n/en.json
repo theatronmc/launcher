@@ -186,6 +186,7 @@
       "generic": "The operation failed. Check your connection and that Theatron is reachable, then try again.",
       "invalidRequest": "Invalid request.",
       "noAccess": "You no longer have access to this workspace or server.",
+      "refused": "The Theatron instance refused this request.",
       "roleCannotChange": "Your role doesn’t allow changing this setting.",
       "sessionExpired": "Your session expired or the credentials are invalid. Sign in again.",
       "tooManyAttempts": "Too many attempts. Wait before trying again.",
