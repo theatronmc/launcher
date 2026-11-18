@@ -1,0 +1,261 @@
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeImage,
+  session,
+  shell,
+  Tray,
+} from "electron";
+import { arch, freemem, platform, release, totalmem } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { IPC_CHANNEL, SYSTEM_LANGUAGES_CHANNEL } from "launcher/shared/ipc.ts";
+import { LauncherClient } from "launcher/main/account/launcher-client.ts";
+import { NativeOAuth } from "launcher/main/account/native-oauth.ts";
+import { sessionStore } from "launcher/main/account/session-store.ts";
+import { parseCommand } from "launcher/main/app/command.ts";
+import { loadLauncherConfig } from "launcher/main/app/launcher-config.ts";
+import { buildMenus } from "launcher/main/app/menus.ts";
+import {
+  isTrustedSender,
+  permissionGranted,
+  restrictNavigation,
+  windowOptions,
+} from "launcher/main/app/window.ts";
+import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
+import { freeDiskMb } from "launcher/main/platform/disk-space.ts";
+import { setMainLanguage, t } from "launcher/main/platform/language.ts";
+import {
+  FileLog,
+  log,
+  setLogSink,
+  setServerLogOpener,
+} from "launcher/main/platform/logger.ts";
+import { secretFile } from "launcher/main/platform/secret-file.ts";
+
+app.setName("Theatron Launcher");
+// Isolated test data never applies to packaged builds.
+if (!app.isPackaged && process.env.LAUNCHER_USER_DATA)
+  app.setPath("userData", process.env.LAUNCHER_USER_DATA);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else start();
+
+function start(): void {
+  const logDirectory = join(app.getPath("userData"), "logs");
+  try {
+    setLogSink(FileLog.open(logDirectory));
+  } catch {
+    // An unwritable log directory must not stop the launcher.
+  }
+  setServerLogOpener((directory) => FileLog.open(directory));
+  const openLogs = () => void shell.openPath(logDirectory);
+  const MIB = 1024 ** 2;
+  log.info("launcher", "Starting", {
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    electron: process.versions.electron,
+    node: process.versions.node,
+    os: `${platform()} ${release()}`,
+    arch: arch(),
+    ramMb: Math.round(totalmem() / MIB),
+    freeRamMb: Math.round(freemem() / MIB),
+    locale: app.getLocale(),
+  });
+  // A monitor observes an uncaught exception without changing how Electron handles it.
+  process.on("uncaughtExceptionMonitor", (error) => {
+    log.error("launcher", "Uncaught exception", { error });
+  });
+  // Deliberately a handler: a stray rejection is logged and never fatal, so a background
+  // bug cannot take down the process that supervises running servers.
+  process.on("unhandledRejection", (reason) => {
+    log.error("launcher", "Unhandled promise rejection", { error: reason });
+    console.error("Unhandled promise rejection:", reason);
+  });
+
+  let window: BrowserWindow | null = null;
+  let tray: Tray | null = null;
+  const focus = () => {
+    if (window?.isMinimized()) window.restore();
+    window?.show();
+    window?.focus();
+  };
+  app.on("second-instance", focus);
+  const menus = () => {
+    buildMenus({ tray, focus, openLogs });
+  };
+
+  app
+    .whenReady()
+    .then(async () => {
+      const mainDirectory = join(app.getAppPath(), "dist/main");
+      const config = await loadLauncherConfig(mainDirectory, app.isPackaged);
+      log.info("launcher", "Configured", {
+        api: config.apiOrigin,
+        web: config.webOrigin,
+        relay: config.relay.text,
+        freeDiskMb: await freeDiskMb(app.getPath("userData")).catch(() => null),
+      });
+      const oauth = new NativeOAuth(config.apiOrigin, (url) =>
+        shell.openExternal(url),
+      );
+      app.on("before-quit", () => {
+        oauth.cancel();
+      });
+      const client = new LauncherClient({
+        config,
+        store: sessionStore(app.getPath("userData")),
+        parseCommand,
+        openExternal: (url) => shell.openExternal(url),
+        oauth,
+        languageHooks: {
+          system: () => app.getPreferredSystemLanguages(),
+          changed: menus,
+        },
+      });
+      // Before anyone signs in the launcher speaks the system's language.
+      setMainLanguage(client.language());
+      const local = new LocalServers(
+        join(app.getPath("userData"), "local-servers"),
+        config.apiOrigin,
+        client.runtimeCloud(),
+        secretFile,
+        join(mainDirectory, "paper-worker.cjs"),
+        {
+          openPath: (path) => shell.openPath(path),
+          showItemInFolder: (path) => {
+            shell.showItemInFolder(path);
+          },
+        },
+        {
+          host: config.relay.host,
+          port: config.relay.port,
+          ca: config.relayCa,
+        },
+      );
+      await local.initialize();
+      client.attachLocalServers(local);
+
+      let exiting = false;
+      let stopping = false;
+      app.on("before-quit", (event) => {
+        if (exiting) return;
+        event.preventDefault();
+        if (stopping) return;
+        stopping = true;
+        log.info("launcher", "Quitting: stopping local servers");
+        void local
+          .shutdown()
+          .then(() => {
+            log.info("launcher", "Local servers stopped; exiting");
+            exiting = true;
+            tray?.destroy();
+            tray = null;
+            app.quit();
+          })
+          .catch(async (error: unknown) => {
+            log.error("launcher", "Shutdown did not complete", { error });
+            focus();
+            const choice = await dialog.showMessageBox({
+              type: "warning",
+              title: t("Main.native.shutdownTitle"),
+              message: t("Main.native.shutdownMessage"),
+              detail:
+                error instanceof Error
+                  ? error.message
+                  : t("Main.native.shutdownDetail"),
+              buttons: [
+                t("Main.native.shutdownRetry"),
+                t("Main.native.shutdownStay"),
+              ],
+              defaultId: 0,
+              cancelId: 1,
+              noLink: true,
+            });
+            stopping = false;
+            if (choice.response === 0) app.quit();
+          });
+      });
+
+      const rendererUrl = pathToFileURL(
+        join(mainDirectory, "../renderer/index.html"),
+      ).href;
+      // Persist UI preferences (e.g. sound). Auth tokens remain in the encrypted main-process store.
+      const rendererSession = session.fromPartition(
+        "persist:launcher-renderer",
+      );
+      rendererSession.setPermissionRequestHandler(
+        (_contents, permission, callback) => {
+          callback(permissionGranted(permission));
+        },
+      );
+      rendererSession.setPermissionCheckHandler((_contents, permission) =>
+        permissionGranted(permission),
+      );
+      const mainWindow = new BrowserWindow(
+        windowOptions(join(mainDirectory, "preload.cjs"), rendererSession),
+      );
+      window = mainWindow;
+      mainWindow.webContents.on("render-process-gone", (_event, details) => {
+        log.error("window", "Renderer process gone", {
+          reason: details.reason,
+          exitCode: details.exitCode,
+        });
+      });
+      mainWindow.on("unresponsive", () => {
+        log.warn("window", "Window unresponsive");
+      });
+      mainWindow.on("responsive", () => {
+        log.info("window", "Window responsive again");
+      });
+      mainWindow.on("close", (event) => {
+        if (exiting) return;
+        event.preventDefault();
+        mainWindow.hide();
+      });
+      const trayIcon = nativeImage
+        .createFromPath(join(mainDirectory, "tray.png"))
+        .resize({ width: process.platform === "darwin" ? 18 : 24 });
+      if (process.platform === "darwin") trayIcon.setTemplateImage(true);
+      tray = new Tray(trayIcon);
+      tray.setToolTip("Theatron Launcher");
+      tray.on("click", focus);
+      menus();
+      restrictNavigation(mainWindow.webContents);
+
+      ipcMain.handle(IPC_CHANNEL, (event, command: unknown) => {
+        if (!isTrustedSender(event, window, rendererUrl)) {
+          log.warn("ipc", "Rejected IPC from an untrusted sender", {
+            url: event.senderFrame?.url,
+          });
+          throw new Error("Untrusted launcher IPC sender");
+        }
+        return client.invoke(command);
+      });
+      // Read synchronously by the preload, so the first paint already speaks the right language.
+      ipcMain.on(SYSTEM_LANGUAGES_CHANNEL, (event) => {
+        event.returnValue = isTrustedSender(event, window, rendererUrl)
+          ? app.getPreferredSystemLanguages()
+          : [];
+      });
+      // Development watch and OS termination use the same graceful exit path as Quit.
+      process.on("SIGTERM", () => {
+        app.quit();
+      });
+      process.on("SIGINT", () => {
+        app.quit();
+      });
+      await mainWindow.loadURL(rendererUrl);
+      app.on("activate", focus);
+    })
+    .catch((error: unknown) => {
+      log.error("launcher", "Startup failed", { error });
+      console.error(
+        "Launcher startup failed:",
+        error instanceof Error ? error.message : "Unknown startup error",
+      );
+      app.quit();
+    });
+}
