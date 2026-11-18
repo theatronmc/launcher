@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ApiTransport } from "launcher/main/account/api-transport.ts";
-import { ApiError } from "launcher/main/account/api-errors.ts";
+import { ApiError, TransportError } from "launcher/main/account/api-errors.ts";
 
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, "fetch">> | undefined;
 afterEach(() => {
@@ -43,5 +43,38 @@ describe("ApiTransport refusals", () => {
   test("ignore the body of a server error", async () => {
     answer(500, JSON.stringify({ error: "stack trace" }));
     expect(await failure()).toMatchObject({ status: 500, detail: undefined });
+  });
+});
+
+describe("ApiTransport's origin", () => {
+  const transport = () =>
+    new ApiTransport("http://localhost:3000", () => Promise.resolve());
+
+  test.each([
+    "//elsewhere.example/auth/me",
+    "https://elsewhere.example/x",
+    "auth/me",
+  ])("never sends %s anywhere", async (path) => {
+    answer(200, "{}");
+    const sent = await transport()
+      .request(path)
+      .then(
+        () => true,
+        () => false,
+      );
+    expect(sent).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("sends nothing once closed, not even the token it held", async () => {
+    answer(200, "{}");
+    const closing = transport();
+    closing.tokens = { accessToken: "access", refreshToken: "refresh" };
+    closing.close();
+    expect(closing.tokens).toBeNull();
+    expect(
+      await closing.request("/auth/me").catch((error: unknown) => error),
+    ).toBeInstanceOf(TransportError);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import type {
   CreateLocalServer,
@@ -34,4 +35,8 @@ export interface LocalServersPort {
   resume(runtimeId: string): void;
   requestControl(runtimeId: string, action: "stop" | "restart"): void;
   accountChanged(signedIn: boolean): void;
+  /** Whether any server is running, or being prepared or stopped. */
+  busy(): boolean;
+  /** The instance servers are configured and shared for; null while no instance is usable. */
+  bindInstance(instance: ActiveInstance | null): void;
 }

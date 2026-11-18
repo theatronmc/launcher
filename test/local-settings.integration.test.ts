@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { rejection } from "launcher-test/fixtures/rejection.ts";
+import { testInstance } from "launcher-test/fixtures/active-instance.ts";
 
 const never = (): Promise<never> =>
   Promise.reject(new Error("Settings must not contact the cloud"));
@@ -36,9 +37,14 @@ async function withServer(
       join(directory, "server.properties"),
       "#Minecraft server properties\nmax-players=20\nmotd=A Minecraft Server\nonline-mode=true\nserver-port=25565\n",
     );
-    const local = new LocalServers(root, "http://localhost:3000", cloud, () => {
-      throw new Error("No secrets needed");
-    });
+    const local = new LocalServers(
+      root,
+      testInstance("http://localhost:3000"),
+      cloud,
+      () => {
+        throw new Error("No secrets needed");
+      },
+    );
     await local.initialize();
     await run(local, id, directory);
     await local.shutdown();

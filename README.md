@@ -8,7 +8,7 @@ Theatron Launcher is a desktop application for creating and managing local Minec
 
 - Download compatible Java, Paper, and Theatron plugin artifacts.
 - Create and supervise local servers, with console and local file access.
-- Sign in to one Theatron instance through the system browser and link each local server to it. The instance is fixed when the launcher is built, from the environment variables listed under Development.
+- Connect to a Theatron instance by its panel address, sign in to it through the system browser, and link each local server to it. Several instances can be saved; the launcher works with one at a time.
 - Turn on Online Sharing and Bedrock support for a server when the instance offers them.
 
 The launcher talks to that [Theatron engine and panel](https://github.com/theatronmc/theatron) for sign-in, server enrollment, and visual authoring. Its local server files and processes stay on the user's computer. Online Sharing uses the optional [Theatron Relay](https://github.com/theatronmc/relay).
@@ -36,17 +36,52 @@ bun run test         # unit tests next to the code, plus test/*.test.ts
 bun run test:integration   # slow, opt-in tests against real Java, Paper and relay processes
 ```
 
-The build reads the instance endpoints from the environment and defaults to localhost:
+The launcher has no instance compiled in. The API origin, the panel origin and the Online Sharing relay all come from the instance's discovery document (`/.well-known/theatron-instance`), read when an instance is added and again each time it becomes active. The build only names the address offered on first run:
 
-| Variable                  | Default                 |
-| ------------------------- | ----------------------- |
-| `LAUNCHER_API_ORIGIN`     | `http://localhost:3000` |
-| `LAUNCHER_WEB_ORIGIN`     | `http://localhost:3001` |
-| `LAUNCHER_RELAY_ENDPOINT` | `localhost:7443`        |
+| Variable                     | Development build       | `--release` build |
+| ---------------------------- | ----------------------- | ----------------- |
+| `LAUNCHER_DEFAULT_INSTANCE`  | `http://localhost:5173` | none              |
+| `LAUNCHER_LEGACY_API_ORIGIN` | `http://localhost:3000` | none              |
 
-Origins must be HTTPS, or HTTP on loopback.
+`LAUNCHER_DEFAULT_INSTANCE` is a panel address, written into `dist/main/config.json` as `defaultInstance`. Without one, the first run asks for an address. `LAUNCHER_LEGACY_API_ORIGIN` is the API origin that earlier launchers, built for one instance, were compiled with; it is kept in `config.json` as `legacyApiOrigin` for one release, so their saved session can move to the right instance (see below). Addresses must be HTTPS, or HTTP on loopback.
 
-A `--release` build, which `package:mac` and `package:win` run first, fails when any of the three is unset, so an installer never ships pointing at localhost. `bun run package:mac` and `bun run package:win` write the unsigned installers into `release/`.
+An unpackaged launcher also reads `LAUNCHER_DEFAULT_INSTANCE` when it starts, and `LAUNCHER_RELAY_CA`, a PEM file trusted for the relay's certificate. Packaged builds ignore both.
+
+`bun run package:mac` and `bun run package:win` run a `--release` build and write the unsigned installers into `release/`.
+
+### Instances and saved sessions
+
+`profiles.json` in the launcher's data directory lists the saved instances and the active one:
+
+```json
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "<local random UUID>",
+      "instanceId": "<the instance's UUID>",
+      "panelOrigin": "https://theatron.example.org",
+      "apiOrigin": "https://theatron.example.org",
+      "discovery": {
+        "schemaVersion": "instance-discovery.v1",
+        "...": "the last document that passed every check"
+      },
+      "addedAt": "2026-11-18T10:00:00.000Z",
+      "lastDiscoveredAt": "2026-11-18T10:00:00.000Z"
+    }
+  ],
+  "activeProfileId": "<id>",
+  "legacySession": "moved"
+}
+```
+
+Each profile keeps its sign-in in its own `profiles/<id>/session.enc`, encrypted by the operating system: the refresh token, the last verified account and workspaces, and the selected workspace. An instance is saved once: adding the same instance again selects its profile. A `profiles.json` that cannot be read is renamed to `profiles.json.corrupt-<time>` and the launcher says so; it is never overwritten.
+
+When a profile becomes active, and at every start, its panel address is discovered again. The same instance updates the saved document. A different instance at that address blocks the profile: nothing is sent to it until the address serves the original instance again or the profile is removed. An unreachable instance stays active as offline, with its session. Switching instance ends a pending browser sign-in and cancels the requests in flight before the next instance's client is built. It is refused while a local server runs. Removing a profile deletes its directory, which signs out on this computer.
+
+**Upgrading an earlier launcher.** Earlier launchers kept one `session.enc` at the top of the data directory, for the instance they were built for. At the first start of this version, if the build has a default instance and its discovery document declares the same API origin as `legacyApiOrigin`, the file is moved (not copied) into that instance's profile, which becomes active. If there is no default instance, the API origins differ, or that profile already has a session, the file stays where it is and the user signs in again; the launcher logs which case applied and does not look again. If the instance cannot be reached, nothing changes and the move is tried at the next start. The file is never deleted.
+
+Going back to an earlier version after the move finds no `session.enc` at the top of the data directory, so it asks to sign in again. The moved session stays in the profile for when the newer version runs again.
 
 ### Core contract
 
@@ -64,8 +99,8 @@ src/
   preload/           the preload script that exposes the IPC bridge
   main/              Electron main process, split by domain
     app/             startup, windows, tray, wiring of the other domains
-    instance/        the selected Theatron instance, its origins and API client
-    account/         sign-in, session storage
+    instance/        saved instances (profiles), discovery, origins, the active instance
+    account/         sign-in, session storage, the one active instance's client
     local-servers/   local server records, lifecycle, files
     paper/           Java, Paper and plugin artifacts, the Paper process and worker
     sharing/         Online Sharing: relay link, front door, Bedrock bridge

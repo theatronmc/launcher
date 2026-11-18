@@ -77,7 +77,7 @@ describe("the launcher client's language", () => {
     return new LauncherClient({
       config: {
         apiOrigin: "http://localhost:3000",
-        webOrigin: "http://localhost:3001",
+        panelOrigin: "http://localhost:3001",
       },
       store: {
         read: () => Promise.resolve(saved),

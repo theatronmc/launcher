@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import type { AuthUser, TenantSummary } from "launcher/shared/core/auth.ts";
 import { isBoolean, isRecord, isString } from "launcher/shared/core/guards.ts";
-import { secretFile } from "launcher/main/platform/secret-file.ts";
+import { PROFILE_SESSION_FILE } from "launcher/main/instance/instance-profiles.ts";
+import type { SecretFile } from "launcher/main/platform/secret-file.ts";
 
 export interface SavedSession {
   refreshToken: string;
@@ -49,9 +50,15 @@ function isSavedSession(value: unknown): value is SavedSession {
   );
 }
 
-/** Refresh credentials and last verified account authority, encrypted by the OS. */
-export function sessionStore(directory: string): SessionStore {
-  const file = secretFile(join(directory, "session.enc"));
+/**
+ * One instance profile's refresh credentials and last verified account authority, encrypted by
+ * `secret` (the OS's encryption in the app), in that profile's directory.
+ */
+export function sessionStore(
+  directory: string,
+  secret: (path: string) => SecretFile,
+): SessionStore {
+  const file = secret(join(directory, PROFILE_SESSION_FILE));
   return {
     async read() {
       const text = await file.read();

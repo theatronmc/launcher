@@ -18,6 +18,7 @@ import { parseCommand } from "launcher/main/app/command.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { webSignIn } from "launcher-test/fixtures/web-sign-in.ts";
+import { testInstance } from "launcher-test/fixtures/active-instance.ts";
 
 /** What the engine harness leaves in `fixture.json`. */
 interface Fixture {
@@ -118,7 +119,7 @@ const cloud: RuntimeCloud = {
 };
 const manager = new LocalServers(
   join(root, "servers"),
-  fixture.engine,
+  testInstance(fixture.engine),
   cloud,
   (path) => ({
     read: () => Promise.resolve(vault.get(path) ?? null),
@@ -212,7 +213,7 @@ try {
   const client = new LauncherClient({
     config: {
       apiOrigin: fixture.engine,
-      webOrigin: "https://theatron.example",
+      panelOrigin: "https://theatron.example",
     },
     store: {
       read: () => Promise.resolve(saved),

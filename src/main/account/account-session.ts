@@ -42,6 +42,10 @@ export const emptyState = (): LauncherState => ({
   localOptions: null,
   localConsole: null,
   connection: "connected",
+  profiles: [],
+  activeProfileId: null,
+  defaultInstance: null,
+  profilesWarning: null,
 });
 
 /**
@@ -97,6 +101,18 @@ export class AccountSession {
     this.state.servers = [];
     this.state.totalServers = 0;
     this.state.selectedTenantId = null;
+  }
+
+  /**
+   * Leaves the instance without signing out: the stored session stays for the next time, the
+   * tokens and account held in memory go, and nothing more is sent.
+   */
+  close(): void {
+    this.api.close();
+    this.state = emptyState();
+    this.accountLocale = null;
+    this.localeUnset = false;
+    this.restored = true;
   }
 
   async forget(): Promise<void> {

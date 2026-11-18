@@ -21,6 +21,7 @@ import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { minecraftClient } from "launcher-test/fixtures/minecraft-client.ts";
+import { testInstance } from "launcher-test/fixtures/active-instance.ts";
 
 interface PluginTarget {
   name: string;
@@ -117,7 +118,7 @@ describe.skipIf(!enabled)("a clean local server on real Paper", () => {
       };
       const manager = new LocalServers(
         join(output, "servers"),
-        "http://127.0.0.1:1",
+        testInstance("http://127.0.0.1:1"),
         cloud,
         () => ({
           read: () => Promise.resolve(null),

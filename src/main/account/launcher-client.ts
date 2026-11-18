@@ -41,7 +41,8 @@ export interface LanguageHooks {
 }
 
 export interface LauncherClientOptions {
-  config: { apiOrigin: string; webOrigin: string };
+  /** The one instance this client talks to: its API, and its panel for the browser. */
+  config: { apiOrigin: string; panelOrigin: string };
   store: SessionStore;
   /** Turns whatever crossed the IPC boundary into a command, or throws. */
   parseCommand: (input: unknown) => LauncherCommand;
@@ -78,10 +79,13 @@ interface CommandOutput {
   settings?: LocalServerSettings;
 }
 
-/** One account authority in main. Serialized operations make refresh rotation and logout race-free. */
+/**
+ * One account authority in main, for one instance. Serialized operations make refresh rotation and
+ * logout race-free. Switching instance closes it and builds another.
+ */
 export class LauncherClient {
   private readonly session: AccountSession;
-  private readonly webOrigin: string;
+  private readonly panelOrigin: string;
   private readonly parseCommand: LauncherClientOptions["parseCommand"];
   private readonly openExternal: LauncherClientOptions["openExternal"];
   private readonly oauth: LauncherClientOptions["oauth"];
@@ -94,13 +98,14 @@ export class LauncherClient {
   private sessionEpoch = 0;
   private authEpoch = 0;
   private local: LocalServersPort | null = null;
+  private closed = false;
 
   constructor(options: LauncherClientOptions) {
     this.parseCommand = options.parseCommand;
     this.openExternal = options.openExternal;
     this.oauth = options.oauth;
     this.languageHooks = options.languageHooks ?? {};
-    this.webOrigin = configuredOrigin(options.config.webOrigin);
+    this.panelOrigin = configuredOrigin(options.config.panelOrigin);
     this.session = new AccountSession({
       apiOrigin: options.config.apiOrigin,
       store: options.store,
@@ -134,6 +139,26 @@ export class LauncherClient {
 
   attachLocalServers(local: LocalServersPort) {
     this.local = local;
+  }
+
+  /**
+   * Leaves this instance: a pending browser sign-in and every request in flight are cancelled and
+   * the tokens held in memory dropped. The stored session stays. Resolves once nothing queued can
+   * still reach the instance.
+   */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.authEpoch++;
+    this.sessionEpoch++;
+    this.oauth?.cancel();
+    this.session.close();
+    await Promise.all([this.queue, this.localQueue]);
+  }
+
+  /** What the renderer would see now, without asking the instance anything. */
+  currentState(): LauncherState {
+    return this.snapshot();
   }
 
   private snapshot(): LauncherState {
@@ -316,6 +341,12 @@ export class LauncherClient {
     const run = (local ? this.localQueue : this.queue).then(
       async (): Promise<LauncherResult> => {
         this.syncLanguage();
+        if (this.closed)
+          return {
+            ok: false,
+            message: t("Main.errors.accountChanging"),
+            state: this.snapshot(),
+          };
         const polled = TIMER_POLLED.has(command.kind);
         const runtimeId =
           "runtimeId" in command ? command.runtimeId : undefined;
@@ -548,7 +579,7 @@ export class LauncherClient {
     await this.session.forget();
     if (epoch !== this.authEpoch)
       throw new OAuthCancelled("Main.oauth.cancelled");
-    const grant = await oauth.authorizeInBrowser(this.webOrigin);
+    const grant = await oauth.authorizeInBrowser(this.panelOrigin);
     if (epoch !== this.authEpoch)
       throw new OAuthCancelled("Main.oauth.cancelled");
     const tokens = await this.session.exchangeGrant(grant);
@@ -580,7 +611,7 @@ export class LauncherClient {
     }
     if (!this.state.user) throw new ApiError(401);
     await this.openExternal(
-      `${this.webOrigin}${page === "servers" ? "/workspace/servers" : "/workspace/account"}`,
+      `${this.panelOrigin}${page === "servers" ? "/workspace/servers" : "/workspace/account"}`,
     );
   }
 
@@ -607,7 +638,7 @@ export class LauncherClient {
         .find((runtime) => runtime.serverId === command.serverId);
       if (owned && this.local) {
         await this.authorizeRuntime(this.local.tenantOf(owned.id), true);
-        await this.openExternal(serverUrl(this.webOrigin, command.serverId));
+        await this.openExternal(serverUrl(this.panelOrigin, command.serverId));
         return;
       }
       const tenantId = this.state.selectedTenantId;
@@ -618,7 +649,7 @@ export class LauncherClient {
         !this.state.servers.some((server) => server.id === command.serverId)
       )
         throw new ApiError(404);
-      await this.openExternal(serverUrl(this.webOrigin, command.serverId));
+      await this.openExternal(serverUrl(this.panelOrigin, command.serverId));
       return;
     }
     try {

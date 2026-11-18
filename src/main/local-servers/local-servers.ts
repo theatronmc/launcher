@@ -10,6 +10,8 @@ import type {
   LocalServerSettings,
   LocalServerView,
 } from "launcher/shared/local-servers.ts";
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
+import { relayEndpoint } from "launcher/main/instance/origins.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { lanIPv4 } from "launcher/main/platform/lan-address.ts";
@@ -61,22 +63,41 @@ import { provision } from "launcher/main/local-servers/provisioning.ts";
 /** Who asked a server to stop, for the log's timeline. */
 type StopReason = "user" | "restart" | "quit";
 
-/** One journal per creation request. No imported folders, customer tokens or renderer paths. */
+/**
+ * One journal per creation request. No imported folders, customer tokens or renderer paths.
+ *
+ * Servers take their engine and relay from the bound instance, the one the launcher works with
+ * now. Journals do not yet record which instance a server belongs to, so the instance is only
+ * rebound while no server is running.
+ */
 export class LocalServers {
   private readonly runtimes = new Map<string, LocalRuntime>();
   private readonly ports = new PortAllocator();
   private closing = false;
   private unreadableJournals = false;
+  private relay: RelayEndpoint | null = null;
+  /** The profile servers were last bound to; it outlives an unbinding. */
+  private profileId: string | null = null;
 
+  /** `relayCa` is a development CA for the relay's certificate; packaged builds never pass one. */
   constructor(
     private readonly root: string,
-    private readonly engineOrigin: string,
+    private instance: ActiveInstance | null,
     private readonly cloud: RuntimeCloud,
     private readonly secret: (path: string) => SecretFile,
     private readonly workerPath?: string,
     private readonly fileOpener?: LocalFileOpener,
-    private readonly relay?: RelayEndpoint,
-  ) {}
+    private readonly relayCa?: string,
+  ) {
+    this.relay = this.relayOf(instance);
+    this.profileId = instance?.profileId ?? null;
+  }
+
+  private relayOf(instance: ActiveInstance | null): RelayEndpoint | null {
+    if (!instance?.relayEndpoint) return null;
+    const { host, port } = relayEndpoint(instance.relayEndpoint);
+    return { host, port, ca: this.relayCa };
+  }
 
   get recoveryWarning(): string | null {
     return this.unreadableJournals ? t("Main.local.someUnloadable") : null;
@@ -151,6 +172,49 @@ export class LocalServers {
     return runtime;
   }
 
+  /** Whether any server is running, or being prepared or stopped. */
+  busy(): boolean {
+    return [...this.runtimes.values()].some(
+      (runtime) =>
+        !!runtime.operation ||
+        !!runtime.stopping ||
+        runtime.process.snapshot().running,
+    );
+  }
+
+  /**
+   * Points every server at `instance`'s engine and relay; null leaves them without one and ends
+   * Online Sharing. Servers in use stay with the profile they were started under: binding another
+   * profile is refused until they stop.
+   */
+  bindInstance(instance: ActiveInstance | null): void {
+    if (instance && instance.profileId !== this.profileId && this.busy())
+      throw new AuthoredError("Main.errors.stopServersToSwitch");
+    const relay = this.relayOf(instance);
+    this.instance = instance;
+    if (instance) this.profileId = instance.profileId;
+    if (relay?.host === this.relay?.host && relay?.port === this.relay?.port)
+      return;
+    this.relay = relay;
+    for (const runtime of this.runtimes.values()) {
+      runtime.sharing?.stop("signed_out");
+      runtime.sharing = relay
+        ? createSharing(runtime, relay, this.cloud)
+        : undefined;
+      if (runtime.journal.onlineSharing && runtime.frontDoor)
+        runtime.sharing?.start();
+    }
+    log.info("local", "Instance bound", {
+      profile: instance?.profileId ?? null,
+      sharing: relay !== null,
+    });
+  }
+
+  private requireInstance(): ActiveInstance {
+    if (!this.instance) throw new AuthoredError("Main.errors.noInstance");
+    return this.instance;
+  }
+
   private find(id: string): LocalRuntime {
     const runtime = this.runtimes.get(id);
     if (!runtime) throw new AuthoredError("Main.local.notFound");
@@ -216,6 +280,7 @@ export class LocalServers {
   async setOnlineSharing(id: string, enabled: boolean): Promise<void> {
     const runtime = this.find(id);
     const sharing = runtime.sharing;
+    if (!this.relay) throw new AuthoredError("Main.local.sharingNotOffered");
     if (!runtime.journal.serverId || !sharing)
       throw new AuthoredError("Main.local.finishInstallToShare");
     runtime.journal.onlineSharing = enabled;
@@ -478,7 +543,7 @@ export class LocalServers {
       directory: this.directory(runtime),
       journal: runtime.journal,
       ports: this.ports,
-      engineOrigin: this.engineOrigin,
+      engineOrigin: this.requireInstance().apiOrigin,
       save: () => this.save(runtime),
     });
   }
