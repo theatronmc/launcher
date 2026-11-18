@@ -13,10 +13,19 @@ const release = process.argv.includes("--release");
 const apiOrigin = process.env.LAUNCHER_API_ORIGIN;
 const webOrigin = process.env.LAUNCHER_WEB_ORIGIN;
 const relay = process.env.LAUNCHER_RELAY_ENDPOINT;
-if (release && !(apiOrigin && webOrigin && relay))
-  console.warn(
-    "Release build without LAUNCHER_API_ORIGIN, LAUNCHER_WEB_ORIGIN and LAUNCHER_RELAY_ENDPOINT: the missing ones default to localhost.",
-  );
+if (release) {
+  const missing = [
+    ["LAUNCHER_API_ORIGIN", apiOrigin],
+    ["LAUNCHER_WEB_ORIGIN", webOrigin],
+    ["LAUNCHER_RELAY_ENDPOINT", relay],
+  ]
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  if (missing.length > 0)
+    throw new Error(
+      `A release build needs ${missing.join(", ")}: without them the app would ship pointing at localhost.`,
+    );
+}
 
 const config = {
   apiOrigin: configuredOrigin(apiOrigin ?? "http://localhost:3000"),
