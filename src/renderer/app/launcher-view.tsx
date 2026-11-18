@@ -1,4 +1,10 @@
+import { useState } from "react";
 import { LoginPage } from "launcher/renderer/features/account/components/login-page.tsx";
+import { ConnectInstancePage } from "launcher/renderer/features/instance/components/connect-instance-page.tsx";
+import {
+  activeProfile,
+  usable,
+} from "launcher/renderer/features/instance/utils/instance-labels.ts";
 import { FeedbackAlert } from "launcher/renderer/app/feedback-alert.tsx";
 import { LauncherWorkspace } from "launcher/renderer/app/launcher-workspace.tsx";
 import type {
@@ -14,8 +20,13 @@ function useFeedbackText(message: Feedback | null): string | null {
   return typeof message === "string" ? message : t(message.key);
 }
 
+/**
+ * Without a usable instance the launcher asks for one; with one, it signs in to it; signed in, it
+ * shows the workspace. Adding or switching an instance reopens the first screen on request.
+ */
 export function LauncherView({
   state,
+  loaded,
   message,
   busy,
   oauthPending,
@@ -24,13 +35,39 @@ export function LauncherView({
   ...workspace
 }: ReturnType<typeof useLauncherController>) {
   const feedbackText = useFeedbackText(message);
+  const [choosing, setChoosing] = useState(false);
+  const active = activeProfile(state);
+  const feedback = feedbackText && <FeedbackAlert text={feedbackText} />;
+  if (loaded && (choosing || !usable(active)))
+    return (
+      <ConnectInstancePage
+        state={state}
+        busy={busy}
+        feedback={feedback}
+        invokeLocked={invokeLocked}
+        onBack={
+          choosing && usable(active)
+            ? () => {
+                setChoosing(false);
+              }
+            : undefined
+        }
+        onConnected={() => {
+          setChoosing(false);
+        }}
+      />
+    );
   if (!state.user)
     return (
       <LoginPage
+        instance={active}
+        onSwitchInstance={() => {
+          setChoosing(true);
+        }}
         busy={busy}
         oauthPending={oauthPending}
         message={feedbackText}
-        feedback={feedbackText && <FeedbackAlert text={feedbackText} />}
+        feedback={feedback}
         invokeLocked={invokeLocked}
         onCancel={cancelSignIn}
       />
@@ -43,6 +80,9 @@ export function LauncherView({
       feedbackText={feedbackText}
       busy={busy}
       invokeLocked={invokeLocked}
+      onAddInstance={() => {
+        setChoosing(true);
+      }}
     />
   );
 }

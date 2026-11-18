@@ -6,6 +6,7 @@ import { errorText } from "launcher/renderer/i18n/notice-error.ts";
 import ambientImage from "launcher/renderer/assets/minecraft-img.jpg";
 import { WorkspaceColumn } from "launcher/renderer/components/workspace-column.tsx";
 import { LanguagePicker } from "launcher/renderer/features/account/components/language-picker.tsx";
+import { activeProfile } from "launcher/renderer/features/instance/utils/instance-labels.ts";
 import { FleetPage } from "launcher/renderer/features/fleet/components/fleet-page.tsx";
 import { InstallationDock } from "launcher/renderer/features/local-server/components/installation-dock.tsx";
 import { LocalCreateDialog } from "launcher/renderer/features/local-server/components/local-create-dialog.tsx";
@@ -34,6 +35,7 @@ export function LauncherWorkspace({
   invokeLocked,
   invokeUnlocked,
   openLocal,
+  onAddInstance,
 }: Pick<
   Controller,
   | "busy"
@@ -48,6 +50,7 @@ export function LauncherWorkspace({
   user: AuthUser;
   state: LauncherState;
   feedbackText: string | null;
+  onAddInstance: () => void;
 }) {
   const { play } = useSound();
   const { t } = useLauncherIntl();
@@ -142,6 +145,7 @@ export function LauncherWorkspace({
           <>
             <OnlineSharingPanel
               local={selectedLocal}
+              offered={activeProfile(state)?.onlineSharing ?? false}
               invokeUnlocked={invokeUnlocked}
             />
             <BedrockPanel
@@ -173,6 +177,8 @@ export function LauncherWorkspace({
         }
       />
       <LauncherSidebar
+        state={state}
+        onAddInstance={onAddInstance}
         email={user.email}
         busy={busy}
         invokeLocked={invokeLocked}

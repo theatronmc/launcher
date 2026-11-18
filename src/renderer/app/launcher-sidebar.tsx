@@ -3,6 +3,8 @@ import mark from "launcher/renderer/assets/theatron-mark.png";
 import { BrandMark } from "launcher/renderer/components/brand-mark.tsx";
 import { RailItem } from "launcher/renderer/components/rail-item.tsx";
 import { SoundToggle } from "launcher/renderer/components/sound-toggle.tsx";
+import type { LauncherState } from "launcher/shared/ipc.ts";
+import { InstanceSwitcher } from "launcher/renderer/features/instance/components/instance-switcher.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
@@ -12,6 +14,8 @@ const RAIL_BUTTON =
   "text-muted-foreground hover:text-foreground transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]";
 
 export function LauncherSidebar({
+  state,
+  onAddInstance,
   email,
   busy,
   invokeLocked,
@@ -20,6 +24,8 @@ export function LauncherSidebar({
   onSection,
   onOpenLogs,
 }: {
+  state: Pick<LauncherState, "profiles" | "activeProfileId">;
+  onAddInstance: () => void;
   email: string;
   busy: boolean;
   invokeLocked: InvokeLocked;
@@ -95,6 +101,12 @@ export function LauncherSidebar({
       </nav>
       <div className="flex shrink-0 flex-col items-center gap-2 px-2.5 py-3.5">
         <div className="bg-border h-px w-12 shrink-0" aria-hidden />
+        <InstanceSwitcher
+          state={state}
+          busy={busy}
+          invokeLocked={invokeLocked}
+          onAdd={onAddInstance}
+        />
         <SoundToggle />
         <button
           type="button"

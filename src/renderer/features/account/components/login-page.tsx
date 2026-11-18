@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { InstanceProfileView } from "launcher/shared/ipc.ts";
 import { ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import wordmark from "launcher/renderer/assets/theatron-wordmark.webp";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
@@ -17,6 +18,8 @@ const STEPS = [
  * form cannot, and hands the launcher a one-time code on its loopback.
  */
 export function LoginPage({
+  instance,
+  onSwitchInstance,
   busy,
   oauthPending,
   feedback,
@@ -24,6 +27,9 @@ export function LoginPage({
   invokeLocked,
   onCancel,
 }: {
+  /** Where the browser will sign in; null until the first state arrives. */
+  instance: InstanceProfileView | null;
+  onSwitchInstance: () => void;
   busy: boolean;
   oauthPending: boolean;
   feedback: ReactNode;
@@ -60,6 +66,26 @@ export function LoginPage({
           <p className="mt-3 text-muted-foreground leading-relaxed">
             {t("Login.browserNotice")}
           </p>
+          {instance && (
+            <div className="mt-6 flex items-center justify-between gap-3 rounded-[20px] bg-surface px-4 py-3">
+              <p
+                className="min-w-0 truncate text-sm"
+                title={instance.panelOrigin}
+              >
+                {t("Instance.destination", { origin: instance.panelOrigin })}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0"
+                disabled={busy || oauthPending}
+                onClick={onSwitchInstance}
+              >
+                {t("Instance.switch")}
+              </Button>
+            </div>
+          )}
 
           {feedback && <div className="mt-6">{feedback}</div>}
 

@@ -36,7 +36,17 @@ const initialState = (): LauncherState => ({
   localOptions: null,
   localConsole: null,
   connection: "connected",
+  profiles: [],
+  activeProfileId: null,
+  defaultInstance: null,
+  profilesWarning: null,
 });
+
+const SWITCHES_INSTANCE = new Set<LauncherCommand["kind"]>([
+  "addProfile",
+  "selectProfile",
+  "removeProfile",
+]);
 
 export function useLauncherController() {
   const { play } = useSound();
@@ -48,6 +58,8 @@ export function useLauncherController() {
   const [state, setState] = useState(initialState);
   const stateRef = useRef(state);
   const [busy, setBusy] = useState(true);
+  /** The first state from main has arrived: until then nothing is known about instances. */
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(true);
   const [oauthPending, setOauthPending] = useState(false);
   const [message, setMessage] = useState<Feedback | null>(null);
@@ -166,7 +178,11 @@ export function useLauncherController() {
       const version = ++generation.current;
       setBusy(true);
       setOauthPending(command.kind === "loginBrowser");
-      if (command.kind === "logout" || command.kind === "loginBrowser") {
+      if (
+        command.kind === "logout" ||
+        command.kind === "loginBrowser" ||
+        SWITCHES_INSTANCE.has(command.kind)
+      ) {
         navigate({ page: "fleet" });
         if (command.kind === "logout") commit(initialState());
       }
@@ -229,7 +245,9 @@ export function useLauncherController() {
   useEffect(() => {
     mounted.current = true;
     void fetchSnapshot(false).finally(() => {
-      if (mounted.current && !foreground.current) setBusy(false);
+      if (!mounted.current) return;
+      setLoaded(true);
+      if (!foreground.current) setBusy(false);
     });
     const cloudTimer = setInterval(() => {
       if (stateRef.current.user && document.visibilityState === "visible")
@@ -261,6 +279,7 @@ export function useLauncherController() {
 
   return {
     state,
+    loaded,
     busy,
     refreshing,
     oauthPending,
