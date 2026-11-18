@@ -24,6 +24,7 @@ const snapshotFile = join(root, "src", "shared", "core", "snapshot.ts");
 const FIXTURES: Record<string, string> = {
   "packages/shared-types/src/__fixtures__/public-address-v1.json":
     "public-address-v1.json",
+  "packages/fixtures/gateway/link-code-v1.json": "link-code-v1.json",
 };
 
 function snapshotArgument(): string | null {
