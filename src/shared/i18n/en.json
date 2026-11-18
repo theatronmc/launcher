@@ -183,6 +183,7 @@
     "label": "Language"
   },
   "Launcher": {
+    "brand": "THEATRON LAUNCHER",
     "cancelSignInFailed": "Couldn’t cancel the sign-in. Try again.",
     "logsUnavailable": "Log folder unavailable.",
     "sessionChanged": "The session changed. Reopen the server.",

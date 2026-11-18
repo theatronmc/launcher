@@ -18,10 +18,12 @@ export interface LauncherConfig {
   relayCa?: string;
 }
 
-function instanceOrigin(value: unknown): string | null {
+/** A configured instance address as its origin, null when unset; `source` names it in the error. */
+export function instanceOrigin(value: unknown, source: string): string | null {
   if (value === null || value === undefined || value === "") return null;
   const entered = typeof value === "string" ? enteredOrigin(value) : null;
-  if (!entered?.ok) throw new Error("The default instance is not an address.");
+  if (!entered?.ok)
+    throw new Error(`${source} is not an address: ${JSON.stringify(value)}`);
   return entered.origin;
 }
 
@@ -39,11 +41,17 @@ export async function loadLauncherConfig(
     await readFile(join(mainDirectory, "config.json"), "utf8"),
   ) as unknown;
   if (!isRecord(config)) throw new Error("Invalid launcher config.json");
-  let defaultInstance = instanceOrigin(config.defaultInstance);
+  let defaultInstance = instanceOrigin(
+    config.defaultInstance,
+    "defaultInstance in config.json",
+  );
   let relayCa: string | undefined;
   if (!packaged) {
     if (env.LAUNCHER_DEFAULT_INSTANCE !== undefined)
-      defaultInstance = instanceOrigin(env.LAUNCHER_DEFAULT_INSTANCE);
+      defaultInstance = instanceOrigin(
+        env.LAUNCHER_DEFAULT_INSTANCE,
+        "LAUNCHER_DEFAULT_INSTANCE",
+      );
     if (env.LAUNCHER_RELAY_CA)
       relayCa = await readFile(env.LAUNCHER_RELAY_CA, "utf8");
   }

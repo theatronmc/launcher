@@ -5,6 +5,7 @@ import {
   isInstanceDiscovery,
   type InstanceDiscovery,
 } from "launcher/shared/core/instance-discovery.ts";
+import { isMissingFile } from "launcher/main/platform/missing-file.ts";
 
 export const PROFILES_FILE = "profiles.json";
 
@@ -98,8 +99,7 @@ export function profileStore(directory: string) {
       try {
         text = await readFile(path, "utf8");
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT")
-          return { ok: true, file: emptyProfiles() };
+        if (isMissingFile(error)) return { ok: true, file: emptyProfiles() };
         throw error;
       }
       let value: unknown;

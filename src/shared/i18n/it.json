@@ -183,6 +183,7 @@
     "label": "Lingua"
   },
   "Launcher": {
+    "brand": "THEATRON LAUNCHER",
     "cancelSignInFailed": "Impossibile annullare l’accesso. Riprova.",
     "logsUnavailable": "Cartella log non disponibile.",
     "sessionChanged": "Sessione modificata. Riapri il server.",

@@ -5,19 +5,26 @@ import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 /** Where the launcher is about to connect and sign in: shown before anything is saved. */
 export function InstanceSummaryCard({ summary }: { summary: InstanceSummary }) {
   const { t } = useLauncherIntl();
-  const rows: [string, string][] = [
-    [t("Instance.summary.panel"), summary.panelOrigin],
+  const rows: { label: string; value: string; title?: string }[] = [
+    { label: t("Instance.summary.panel"), value: summary.panelOrigin },
     ...(summary.apiOrigin === summary.panelOrigin
       ? []
-      : [[t("Instance.summary.api"), summary.apiOrigin] as [string, string]]),
-    [t("Instance.summary.instanceId"), shortInstanceId(summary.instanceId)],
-    [t("Instance.summary.pluginTargets"), String(summary.pluginTargets)],
-    [
-      t("Instance.summary.sharing"),
-      summary.onlineSharing
+      : [{ label: t("Instance.summary.api"), value: summary.apiOrigin }]),
+    {
+      label: t("Instance.summary.instanceId"),
+      value: shortInstanceId(summary.instanceId),
+      title: summary.instanceId,
+    },
+    {
+      label: t("Instance.summary.pluginTargets"),
+      value: String(summary.pluginTargets),
+    },
+    {
+      label: t("Instance.summary.sharing"),
+      value: summary.onlineSharing
         ? t("Instance.summary.sharingOffered")
         : t("Instance.summary.sharingNotOffered"),
-    ],
+    },
   ];
   return (
     <section
@@ -28,7 +35,7 @@ export function InstanceSummaryCard({ summary }: { summary: InstanceSummary }) {
         {t("Instance.summary.title")}
       </h3>
       <dl className="mt-4 space-y-3">
-        {rows.map(([label, value]) => (
+        {rows.map(({ label, value, title }) => (
           <div
             key={label}
             className="flex items-baseline justify-between gap-4"
@@ -36,11 +43,7 @@ export function InstanceSummaryCard({ summary }: { summary: InstanceSummary }) {
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd
               className="min-w-0 truncate text-right text-sm font-medium"
-              title={
-                label === t("Instance.summary.instanceId")
-                  ? summary.instanceId
-                  : value
-              }
+              title={title ?? value}
             >
               {value}
             </dd>

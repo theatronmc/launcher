@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { InstanceProfileView } from "launcher/shared/ipc.ts";
 import { ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import wordmark from "launcher/renderer/assets/theatron-wordmark.webp";
+import { BrandHero } from "launcher/renderer/components/brand-hero.tsx";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
@@ -40,20 +41,7 @@ export function LoginPage({
   const { t } = useLauncherIntl();
   return (
     <main className="min-h-screen grid lg:grid-cols-2">
-      <section className="hidden lg:grid grid-rows-[auto_1fr] bg-surface px-14 py-12">
-        <img src={wordmark} alt="Theatron" className="w-48" />
-        <div className="space-y-6 max-w-md self-center">
-          <span className="text-primary text-sm font-medium">
-            THEATRON LAUNCHER
-          </span>
-          <h1 className="text-5xl font-semibold tracking-tight leading-tight">
-            {t("Login.headline")}
-          </h1>
-          <p className="text-muted-foreground text-lg leading-relaxed">
-            {t("Login.subline")}
-          </p>
-        </div>
-      </section>
+      <BrandHero headline={t("Login.headline")} subline={t("Login.subline")} />
       <section className="flex flex-col justify-center px-10 py-12 lg:px-20">
         <div className="w-full max-w-md mx-auto">
           <img src={wordmark} alt="Theatron" className="w-40 mb-12 lg:hidden" />

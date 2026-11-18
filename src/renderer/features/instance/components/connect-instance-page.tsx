@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowLeft, LoaderCircleIcon } from "lucide-react";
 import type { InstanceSummary, LauncherState } from "launcher/shared/ipc.ts";
 import wordmark from "launcher/renderer/assets/theatron-wordmark.webp";
+import { BrandHero } from "launcher/renderer/components/brand-hero.tsx";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { Input } from "launcher/renderer/components/ui/input.tsx";
 import { InstanceSummaryCard } from "launcher/renderer/features/instance/components/instance-summary-card.tsx";
@@ -61,20 +62,10 @@ export function ConnectInstancePage({
 
   return (
     <main className="min-h-screen grid lg:grid-cols-2">
-      <section className="hidden lg:grid grid-rows-[auto_1fr] bg-surface px-14 py-12">
-        <img src={wordmark} alt="Theatron" className="w-48" />
-        <div className="space-y-6 max-w-md self-center">
-          <span className="text-primary text-sm font-medium">
-            THEATRON LAUNCHER
-          </span>
-          <h1 className="text-5xl font-semibold tracking-tight leading-tight">
-            {t("Instance.connect.headline")}
-          </h1>
-          <p className="text-muted-foreground text-lg leading-relaxed">
-            {t("Instance.connect.subline")}
-          </p>
-        </div>
-      </section>
+      <BrandHero
+        headline={t("Instance.connect.headline")}
+        subline={t("Instance.connect.subline")}
+      />
       <section className="flex flex-col justify-center px-10 py-12 lg:px-20">
         <div className="w-full max-w-md mx-auto">
           <img src={wordmark} alt="Theatron" className="w-40 mb-12 lg:hidden" />

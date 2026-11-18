@@ -26,15 +26,14 @@ import type {
 } from "launcher/main/account/launcher-client.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
 
-/** How often an offline instance is looked for again while the renderer asks for state. */
 const OFFLINE_RECHECK_MS = 30_000;
 
-const PROFILE_COMMANDS = new Set<LauncherCommand["kind"]>([
+const PROFILE_COMMANDS = [
   "discoverInstance",
   "addProfile",
   "selectProfile",
   "removeProfile",
-]);
+] as const;
 
 /** What answers without an instance: the screens that let a person connect one. */
 const WITHOUT_INSTANCE = new Set<LauncherCommand["kind"]>([
@@ -45,10 +44,12 @@ const WITHOUT_INSTANCE = new Set<LauncherCommand["kind"]>([
 
 type ProfileCommand = Extract<
   LauncherCommand,
-  {
-    kind: "discoverInstance" | "addProfile" | "selectProfile" | "removeProfile";
-  }
+  { kind: (typeof PROFILE_COMMANDS)[number] }
 >;
+
+function isProfileCommand(command: LauncherCommand): command is ProfileCommand {
+  return (PROFILE_COMMANDS as readonly string[]).includes(command.kind);
+}
 
 export interface LauncherHostOptions {
   profiles: InstanceProfiles;
@@ -147,7 +148,7 @@ export class LauncherHost {
 
   /** Ends a pending browser sign-in, as the app quits. */
   cancelSignIn(): void {
-    void this.client?.invoke({ kind: "cancelOAuth" });
+    void this.client?.run({ kind: "cancelOAuth" });
   }
 
   /** Local servers reach the instance through whichever client is active when they ask. */
@@ -158,16 +159,23 @@ export class LauncherHost {
         throw new AuthoredError("Main.errors.noInstance");
       return this.client.runtimeCloud();
     };
+    const forward = <
+      K extends Exclude<keyof RuntimeCloud, "publicAddressToken">,
+    >(
+      key: K,
+    ) =>
+      (async (...args: Parameters<RuntimeCloud[K]>) => {
+        const cloud = await current();
+        return Reflect.apply(cloud[key], cloud, args) as ReturnType<
+          RuntimeCloud[K]
+        >;
+      }) as RuntimeCloud[K];
     return {
-      authorize: async (tenantId, allowOffline) =>
-        (await current()).authorize(tenantId, allowOffline),
-      admit: async (tenantId, body) => (await current()).admit(tenantId, body),
-      enrollment: async (tenantId, serverId) =>
-        (await current()).enrollment(tenantId, serverId),
-      link: async (tenantId, serverId) =>
-        (await current()).link(tenantId, serverId),
-      extensions: async (tenantId, serverId) =>
-        (await current()).extensions(tenantId, serverId),
+      authorize: forward("authorize"),
+      admit: forward("admit"),
+      enrollment: forward("enrollment"),
+      link: forward("link"),
+      extensions: forward("extensions"),
       publicAddressToken: async (tenantId, serverId) => {
         const cloud = await current().catch(() => {
           throw new SharingRefused("signed_out");
@@ -185,20 +193,21 @@ export class LauncherHost {
     } catch {
       command = null;
     }
-    if (command && PROFILE_COMMANDS.has(command.kind)) {
-      const profileCommand = command as ProfileCommand;
-      return this.enqueue(() => this.profileCommand(profileCommand));
+    if (!command) {
+      log.warn("ipc", "Rejected malformed command");
+      return this.failure(t("Main.errors.invalidRequest"));
     }
-    if (command?.kind === "state") await this.recheckIfOffline();
+    if (isProfileCommand(command))
+      return this.enqueue(() => this.profileCommand(command));
+    if (command.kind === "state") await this.recheckIfOffline();
     const client = this.client;
     if (!client || this.switching) return this.withoutClient(command);
-    const result = await client.invoke(input);
+    const result = await client.run(command);
     if (client !== this.client)
       return this.failure(t("Main.errors.accountChanging"));
     return { ...result, state: this.decorate(result.state) };
   }
 
-  /** Runs `work` after every profile change already queued. */
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const run = this.queue.then(work);
     this.queue = run.catch(() => undefined);
@@ -227,7 +236,6 @@ export class LauncherHost {
     return { ok: false, message, state: this.state() };
   }
 
-  /** Why the launcher cannot reach an account now: the active profile's problem, or no profile. */
   private noInstanceMessage(): string {
     const active = this.profiles.active;
     return (
@@ -236,12 +244,7 @@ export class LauncherHost {
     );
   }
 
-  private withoutClient(command: LauncherCommand | null): LauncherResult {
-    if (!command) {
-      const state = this.state();
-      log.warn("ipc", "Rejected malformed command");
-      return { ok: false, message: t("Main.errors.invalidRequest"), state };
-    }
+  private withoutClient(command: LauncherCommand): LauncherResult {
     if (WITHOUT_INSTANCE.has(command.kind))
       return { ok: true, state: this.state() };
     if (this.switching) return this.failure(t("Main.errors.accountChanging"));
@@ -301,17 +304,12 @@ export class LauncherHost {
     }
   }
 
-  /** Leaving the active profile for `next` waits until no local server is in use. */
   private assertCanLeave(next: string | null): void {
     const active = this.profiles.active;
     if (active && active.id !== next && this.local?.busy())
       throw new AuthoredError("Main.errors.stopServersToSwitch");
   }
 
-  /**
-   * Makes `id` the active profile, checking it first. The answer carries the new account's state
-   * when the profile can be used.
-   */
   private async activate(id: string): Promise<LauncherResult> {
     this.switching++;
     try {
@@ -325,11 +323,10 @@ export class LauncherHost {
     }
     const client = this.client;
     if (!client) return this.failure(this.noInstanceMessage());
-    const result = await client.invoke({ kind: "state" });
+    const result = await client.run({ kind: "state" });
     return { ...result, state: this.decorate(result.state) };
   }
 
-  /** Closes the active client and unbinds local servers: nothing more reaches that instance. */
   private async leave(): Promise<void> {
     await this.disconnect();
     this.local?.bindInstance(null);
@@ -344,10 +341,15 @@ export class LauncherHost {
     await client.close();
   }
 
-  private connect(profile: InstanceProfile): void {
+  private async connect(profile: InstanceProfile): Promise<void> {
     const instance = activeInstance(profile);
     const client = this.createClient(profile);
-    this.local?.bindInstance(instance);
+    try {
+      this.local?.bindInstance(instance);
+    } catch (error) {
+      await client.close();
+      throw error;
+    }
     if (this.local) client.attachLocalServers(this.local);
     this.client = client;
     this.connected = instance;
@@ -358,10 +360,6 @@ export class LauncherHost {
     });
   }
 
-  /**
-   * Discovers the active profile again. A blocked or refused profile loses its client; a usable
-   * one keeps it unless its origins moved, in which case a new client is bound to them.
-   */
   private async recheckActive(): Promise<void> {
     const active = this.profiles.active;
     if (!active) return;
@@ -382,7 +380,7 @@ export class LauncherHost {
       return;
     }
     await this.disconnect();
-    this.connect(profile);
+    await this.connect(profile);
   }
 
   private async stillServed(id: string): Promise<boolean> {

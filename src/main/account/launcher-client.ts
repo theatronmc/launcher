@@ -315,6 +315,11 @@ export class LauncherClient {
         state: this.snapshot(),
       });
     }
+    return this.run(command);
+  }
+
+  /** Runs a command that has already been parsed. */
+  run(command: LauncherCommand): Promise<LauncherResult> {
     if (command.kind === "cancelOAuth") {
       log.info("auth", "Sign-in cancelled by the user");
       this.authEpoch++;

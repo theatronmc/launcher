@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   InstanceProfileStatus,
@@ -8,6 +8,7 @@ import type {
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { t } from "launcher/main/platform/language.ts";
 import { log } from "launcher/main/platform/logger.ts";
+import { fileExists } from "launcher/main/platform/missing-file.ts";
 import {
   discoverInstance,
   type DiscoveredInstance,
@@ -24,7 +25,6 @@ import {
   type ProfilesFile,
 } from "launcher/main/instance/profile-store.ts";
 
-/** The encrypted session file inside a profile's directory. */
 export const PROFILE_SESSION_FILE = "session.enc";
 
 /** Where an earlier launcher, built for one instance, kept its one session. */
@@ -67,16 +67,6 @@ function sameOrigins(
   b: Pick<InstanceProfile, "panelOrigin" | "apiOrigin">,
 ): boolean {
   return a.panelOrigin === b.panelOrigin && a.apiOrigin === b.apiOrigin;
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
-  }
 }
 
 /**
@@ -289,7 +279,7 @@ export class InstanceProfiles {
    */
   private async migrateLegacySession(): Promise<void> {
     const legacy = this.legacy;
-    if (!legacy || this.file.legacySession || !(await exists(legacy.file)))
+    if (!legacy || this.file.legacySession || !(await fileExists(legacy.file)))
       return;
     const keep = async (reason: string) => {
       log.info("instance", "Earlier session kept in place; sign in again", {
@@ -319,7 +309,7 @@ export class InstanceProfiles {
       return keep("saved-elsewhere");
     const profile = await this.save(found.instance);
     const directory = this.directoryOf(profile.id);
-    if (await exists(join(directory, PROFILE_SESSION_FILE)))
+    if (await fileExists(join(directory, PROFILE_SESSION_FILE)))
       return keep("profile-signed-in");
     try {
       await legacy.moveTo(directory, profile.apiOrigin);

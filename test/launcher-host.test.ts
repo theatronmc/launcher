@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { LauncherResult } from "launcher/shared/ipc.ts";
 import { endStoredSession } from "launcher/main/account/end-stored-session.ts";
 import { LauncherClient } from "launcher/main/account/launcher-client.ts";
-import { LauncherHost } from "launcher/main/account/launcher-host.ts";
+import { LauncherHost } from "launcher/main/app/launcher-host.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
 import { NativeOAuth } from "launcher/main/account/native-oauth.ts";
 import { sessionStore } from "launcher/main/account/session-store.ts";

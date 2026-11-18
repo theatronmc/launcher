@@ -67,8 +67,8 @@ type StopReason = "user" | "restart" | "quit";
  * One journal per creation request. No imported folders, customer tokens or renderer paths.
  *
  * Servers take their engine and relay from the bound instance, the one the launcher works with
- * now. Journals do not yet record which instance a server belongs to, so the instance is only
- * rebound while no server is running.
+ * now. Journals do not record which instance a server belongs to, so the instance is rebound only
+ * while no server is running.
  */
 export class LocalServers {
   private readonly runtimes = new Map<string, LocalRuntime>();
@@ -76,7 +76,6 @@ export class LocalServers {
   private closing = false;
   private unreadableJournals = false;
   private relay: RelayEndpoint | null = null;
-  /** The profile servers were last bound to; it outlives an unbinding. */
   private profileId: string | null = null;
 
   /** `relayCa` is a development CA for the relay's certificate; packaged builds never pass one. */
@@ -172,7 +171,6 @@ export class LocalServers {
     return runtime;
   }
 
-  /** Whether any server is running, or being prepared or stopped. */
   busy(): boolean {
     return [...this.runtimes.values()].some(
       (runtime) =>

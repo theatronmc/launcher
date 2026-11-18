@@ -2,10 +2,8 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "vite";
-import {
-  configuredOrigin,
-  enteredOrigin,
-} from "launcher/main/instance/origins.ts";
+import { instanceOrigin } from "launcher/main/app/launcher-config.ts";
+import { configuredOrigin } from "launcher/main/instance/origins.ts";
 
 const root = resolve(import.meta.dir, "..");
 const release = process.argv.includes("--release");
@@ -17,20 +15,16 @@ const release = process.argv.includes("--release");
 const defaultInstance =
   process.env.LAUNCHER_DEFAULT_INSTANCE ??
   (release ? undefined : "http://localhost:5173");
+const defaultInstanceSource =
+  process.env.LAUNCHER_DEFAULT_INSTANCE === undefined
+    ? "The development default instance"
+    : "LAUNCHER_DEFAULT_INSTANCE";
 const legacyApiOrigin =
   process.env.LAUNCHER_LEGACY_API_ORIGIN ??
   (release ? undefined : "http://localhost:3000");
 
-function origin(value: string | undefined): string | null {
-  if (!value) return null;
-  const entered = enteredOrigin(value);
-  if (!entered.ok)
-    throw new Error(`LAUNCHER_DEFAULT_INSTANCE is not an address: ${value}`);
-  return entered.origin;
-}
-
 const config = {
-  defaultInstance: origin(defaultInstance),
+  defaultInstance: instanceOrigin(defaultInstance, defaultInstanceSource),
   legacyApiOrigin: legacyApiOrigin ? configuredOrigin(legacyApiOrigin) : null,
 };
 
