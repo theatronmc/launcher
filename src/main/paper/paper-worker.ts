@@ -122,7 +122,6 @@ function stop(): void {
     process.exit(0);
   }
 }
-channel.onDisconnect(stop);
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 process.stdout.on("error", stop);
@@ -136,7 +135,7 @@ channel.onMessage((message: unknown) => {
     return;
   }
   if (started) return;
-  if (parentGone || !channel.connected()) {
+  if (parentGone) {
     stop();
     return;
   }
@@ -166,13 +165,15 @@ function start(message: unknown): void {
   }
   try {
     acquire(value.directory);
-    child = launchJava({
+    const launched = launchJava({
       java: value.java,
       args: paperJavaArgs(value.ramMb, value.bedrockPort),
       directory: value.directory,
     });
+    const java = launched.process;
+    child = java;
     child.stdin.on("error", () => undefined);
-    // Always drain Java's streams, even after the parent closes its pipes.
+    // Always drain Java's streams, even after main closes its pipes.
     for (const [source, destination] of [
       [child.stdout, process.stdout],
       [child.stderr, process.stderr],
@@ -182,7 +183,6 @@ function start(message: unknown): void {
       });
       destination.on("drain", () => source.resume());
       destination.on("error", () => source.resume());
-      channel.onDisconnect(() => source.resume());
     }
     child.once("error", (error) => {
       void report("javaStartFailed", error);
@@ -193,7 +193,14 @@ function start(message: unknown): void {
       // Log-only: the JVM's own code and signal (an OOM kill) are lost in the worker's exit.
       exitAfter(channel.send({ kind: "java-exit", code, signal }), code ?? 1);
     });
-    if (child.pid) publishJava(child.pid);
+    launched.javaPid
+      .then((pid) => {
+        if (pid !== null && child === java) publishJava(pid);
+      })
+      .catch((error: unknown) => {
+        void report("exclusiveControlFailed", error);
+        stop();
+      });
   } catch (error) {
     const sent = report(
       error instanceof WorkerError ? error.code : "exclusiveControlFailed",
