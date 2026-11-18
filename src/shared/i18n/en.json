@@ -100,6 +100,32 @@
     "openInTheatron": "Open in Theatron: {name}",
     "openTheatron": "Open Theatron"
   },
+  "Instance": {
+    "problem": {
+      "credentialsInAddress": "Addresses with a user name or password aren’t accepted. Enter only the host name or URL.",
+      "foreignLinkCode": "This link code belongs to another instance, not {origin}. Copy it from the panel of this instance.",
+      "httpError": "{origin} answered with error {status}. Try again later, or check the address.",
+      "identityMismatch": "{origin} doesn’t describe the same instance as the address you entered. Check the instance’s configuration.",
+      "insecureOrigin": "{origin} isn’t secure. Use an https:// address; plain http is accepted only for this computer.",
+      "instanceTooOld": "{origin} runs an older version than this launcher supports. Ask its administrator to update it.",
+      "invalidAddress": "That doesn’t look like an address. Enter a host name or a URL, such as theatron.example.org.",
+      "invalidDocument": "{origin} answered, but not in a form this launcher understands. It may be running a different version.",
+      "invalidLinkCode": "That isn’t a valid link code. Copy it again from the panel.",
+      "launcherTooOld": "This instance needs a newer launcher. Update the launcher and try again.",
+      "missingPluginTarget": "This instance has no verified plugin for Minecraft {minecraftVersion}. Pick another version.",
+      "noPluginTarget": "{origin} has no verified plugin release yet, so servers can’t be linked to it.",
+      "notTheatron": "{origin} doesn’t look like a Theatron instance. Check the address.",
+      "originMismatch": "You entered {entered}, but the instance says it lives at {declared}. Enter the address it declares.",
+      "redirected": "{origin} sent the launcher to {location}. Redirects are refused: enter the address you reach the instance at directly.",
+      "redirectedElsewhere": "{origin} sent the launcher somewhere else. Redirects are refused: enter the address you reach the instance at directly.",
+      "timeout": "{origin} didn’t answer in time. Try again in a moment.",
+      "tls": "The certificate of {origin} can’t be verified. Check that its certificate is valid and issued for this address.",
+      "unreachable": "Can’t reach {origin}. Check the address and your connection.",
+      "unsupportedSchema": "{origin} describes itself in a format this launcher doesn’t know. Update the launcher.",
+      "unsupportedScheme": "Only https:// addresses can be used. Check the start of the address.",
+      "untrustedInstance": "{origin} has no trust root yet, so a link code can’t be checked against it. Ask its administrator to finish setup."
+    }
+  },
   "Language": {
     "english": "English",
     "italian": "Italiano",

@@ -100,6 +100,32 @@
     "openInTheatron": "Apri Theatron: {name}",
     "openTheatron": "Apri Theatron"
   },
+  "Instance": {
+    "problem": {
+      "credentialsInAddress": "Gli indirizzi con nome utente o password non sono accettati. Inserisci solo il nome host o l’URL.",
+      "foreignLinkCode": "Questo codice di collegamento appartiene a un’altra istanza, non a {origin}. Copialo dal pannello di questa istanza.",
+      "httpError": "{origin} ha risposto con l’errore {status}. Riprova più tardi o controlla l’indirizzo.",
+      "identityMismatch": "{origin} non descrive la stessa istanza dell’indirizzo inserito. Controlla la configurazione dell’istanza.",
+      "insecureOrigin": "{origin} non è sicuro. Usa un indirizzo https://; http semplice è accettato solo per questo computer.",
+      "instanceTooOld": "{origin} usa una versione più vecchia di quelle supportate da questo launcher. Chiedi al suo amministratore di aggiornarla.",
+      "invalidAddress": "Non sembra un indirizzo. Inserisci un nome host o un URL, ad esempio theatron.example.org.",
+      "invalidDocument": "{origin} ha risposto, ma in una forma che questo launcher non capisce. Potrebbe usare un’altra versione.",
+      "invalidLinkCode": "Non è un codice di collegamento valido. Copialo di nuovo dal pannello.",
+      "launcherTooOld": "Questa istanza richiede un launcher più recente. Aggiorna il launcher e riprova.",
+      "missingPluginTarget": "Questa istanza non ha un plugin verificato per Minecraft {minecraftVersion}. Scegli un’altra versione.",
+      "noPluginTarget": "{origin} non ha ancora una release del plugin verificata, quindi non si possono collegare server.",
+      "notTheatron": "{origin} non sembra un’istanza di Theatron. Controlla l’indirizzo.",
+      "originMismatch": "Hai inserito {entered}, ma l’istanza dichiara di trovarsi su {declared}. Inserisci l’indirizzo che dichiara.",
+      "redirected": "{origin} ha rimandato il launcher a {location}. I reindirizzamenti vengono rifiutati: inserisci direttamente l’indirizzo con cui raggiungi l’istanza.",
+      "redirectedElsewhere": "{origin} ha rimandato il launcher altrove. I reindirizzamenti vengono rifiutati: inserisci direttamente l’indirizzo con cui raggiungi l’istanza.",
+      "timeout": "{origin} non ha risposto in tempo. Riprova tra un momento.",
+      "tls": "Il certificato di {origin} non può essere verificato. Controlla che sia valido e rilasciato per questo indirizzo.",
+      "unreachable": "Impossibile raggiungere {origin}. Controlla l’indirizzo e la connessione.",
+      "unsupportedSchema": "{origin} si descrive in un formato che questo launcher non conosce. Aggiorna il launcher.",
+      "unsupportedScheme": "Si possono usare solo indirizzi https://. Controlla l’inizio dell’indirizzo.",
+      "untrustedInstance": "{origin} non ha ancora una radice di fiducia, quindi il codice di collegamento non si può verificare. Chiedi al suo amministratore di completare la configurazione."
+    }
+  },
   "Language": {
     "english": "English",
     "italian": "Italiano",

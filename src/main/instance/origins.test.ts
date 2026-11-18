@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   configuredOrigin,
+  enteredOrigin,
   relayEndpoint,
   serverUrl,
 } from "launcher/main/instance/origins.ts";
@@ -52,5 +53,32 @@ describe("serverUrl", () => {
 
   test("rejects an id that is not a UUID", () => {
     expect(() => serverUrl("https://example.org", "../x")).toThrow();
+  });
+});
+
+describe("enteredOrigin", () => {
+  test.each([
+    ["theatron.example.org", "https://theatron.example.org"],
+    [
+      "https://panel.example/workspace/servers/1?x=1#y",
+      "https://panel.example",
+    ],
+    ["  HTTPS://Panel.Example:8443/  ", "https://panel.example:8443"],
+    ["localhost:3001", "http://localhost:3001"],
+    ["http://127.0.0.1:3001/x", "http://127.0.0.1:3001"],
+    ["https://localhost:3001", "https://localhost:3001"],
+  ])("keeps only the origin of %j", (input, origin) => {
+    expect(enteredOrigin(input)).toMatchObject({ ok: true, origin });
+  });
+
+  test.each([
+    ["", "invalid"],
+    ["two words", "invalid"],
+    ["https://", "invalid"],
+    ["ftp://example.org", "scheme"],
+    ["https://u:p@example.org", "credentials"],
+    ["http://example.org", "insecure"],
+  ])("refuses %j as %s", (input, refusal) => {
+    expect(enteredOrigin(input)).toMatchObject({ ok: false, refusal });
   });
 });
