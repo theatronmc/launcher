@@ -33,6 +33,7 @@ const initialState = (): LauncherState => ({
   selectedTenantId: null,
   totalServers: 0,
   localServers: [],
+  localElsewhere: 0,
   localOptions: null,
   localConsole: null,
   connection: "connected",

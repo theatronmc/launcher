@@ -16,7 +16,10 @@ import {
   closeServerLog,
   setServerLogOpener,
 } from "launcher/main/platform/logger.ts";
-import { testInstance } from "launcher-test/fixtures/active-instance.ts";
+import {
+  admittedBy,
+  testInstance,
+} from "launcher-test/fixtures/active-instance.ts";
 
 const never = (): Promise<never> =>
   Promise.reject(new Error("Initialization must not contact the cloud"));
@@ -62,14 +65,13 @@ test("damaged journals remain untouched while healthy servers can be listed and 
     }
     // A damaged journal may belong to a server running any runtime: keep them all.
     await mkdir(join(root, "java", "21-orphan"), { recursive: true });
-    const local = new LocalServers(
+    const local = new LocalServers({
       root,
-      testInstance("http://localhost:3000"),
       cloud,
-      () => {
+      secret: () => {
         throw new Error("No secrets needed");
       },
-    );
+    });
     await local.initialize();
     expect(await readdir(join(root, "java"))).toEqual(["21-orphan"]);
     expect(local.views([tenantId]).map((server) => server.id)).toEqual([id]);
@@ -122,14 +124,13 @@ test("shared Java runtimes no healthy journal references are collected at startu
     for (const name of [used, `${used}.tar.gz`, `21-${"b".repeat(16)}`])
       await mkdir(join(root, "java", name), { recursive: true });
     await writeFile(join(root, "java", "21-stale.tar.gz.1234.part"), "");
-    const local = new LocalServers(
+    const local = new LocalServers({
       root,
-      testInstance("http://localhost:3000"),
       cloud,
-      () => {
+      secret: () => {
         throw new Error("No secrets needed");
       },
-    );
+    });
     await local.initialize();
     expect((await readdir(join(root, "java"))).sort()).toEqual([
       used,
@@ -145,6 +146,7 @@ test("each server's preparation lands in its own log; an older console capture m
   const root = await mkdtemp(join(tmpdir(), "launcher-journal-"));
   const tenantId = crypto.randomUUID();
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const instance = testInstance("http://localhost:3000");
   setServerLogOpener((folder) => FileLog.open(folder));
   try {
     for (const [index, id] of ids.entries()) {
@@ -152,7 +154,7 @@ test("each server's preparation lands in its own log; an older console capture m
       await writeFile(
         join(root, id, "launcher.json"),
         JSON.stringify({
-          v: 1,
+          ...admittedBy(instance),
           id,
           tenantId,
           serverId: crypto.randomUUID(),
@@ -167,15 +169,15 @@ test("each server's preparation lands in its own log; an older console capture m
     const [first, second] = ids as [string, string];
     await writeFile(join(root, first, "launcher-console.log"), "old output\n");
     await writeFile(join(root, first, "launcher-console.log.1"), "older\n");
-    const local = new LocalServers(
+    const local = new LocalServers({
       root,
-      testInstance("http://localhost:3000"),
       cloud,
-      () => {
+      secret: () => {
         throw new Error("No secrets needed");
       },
-    );
+    });
     await local.initialize();
+    await local.bindInstances([instance], instance.profileId);
     // Nothing is deleted: the capture and its rotation are moved, and the console still shows it.
     expect((await readdir(join(root, first))).sort()).toEqual([
       "launcher-logs",

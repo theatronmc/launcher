@@ -41,12 +41,15 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-function localServers(busy = false) {
+function localServers(busy = false, names: string[] = []) {
   const bound: (ActiveInstance | null)[] = [];
   const port: LocalServersPort = {
     recoveryWarning: null,
     tenantOf: () => "",
+    bindingOf: () => "instance",
     views: () => [],
+    elsewhere: () => 0,
+    boundTo: () => Promise.resolve(names),
     filesystem: () => {
       throw new Error("unused");
     },
@@ -65,8 +68,12 @@ function localServers(busy = false) {
     requestControl: () => undefined,
     accountChanged: () => undefined,
     busy: () => busy,
-    bindInstance: (instance) => {
-      bound.push(instance);
+    bindInstances: (saved, activeProfileId) => {
+      bound.push(
+        saved.find((instance) => instance.profileId === activeProfileId) ??
+          null,
+      );
+      return Promise.resolve();
     },
   };
   return { port, bound };
@@ -128,7 +135,7 @@ async function host(local = localServers()) {
       }),
   });
   await launcher.initialize();
-  launcher.attachLocalServers(local.port);
+  await launcher.attachLocalServers(local.port);
   return { launcher, profiles, local };
 }
 

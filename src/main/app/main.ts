@@ -152,22 +152,26 @@ function start(): void {
       // Before anyone signs in the launcher speaks the system's language.
       setMainLanguage(host.language());
       void host.initialize();
-      const local = new LocalServers(
-        join(userData, "local-servers"),
-        null,
-        host.runtimeCloud(),
-        secretFile,
-        join(mainDirectory, "paper-worker.cjs"),
-        {
+      const local = new LocalServers({
+        root: join(userData, "local-servers"),
+        cloud: host.runtimeCloud(),
+        secret: secretFile,
+        workerPath: join(mainDirectory, "paper-worker.cjs"),
+        fileOpener: {
           openPath: (path) => shell.openPath(path),
           showItemInFolder: (path) => {
             shell.showItemInFolder(path);
           },
         },
-        config.relayCa,
-      );
+        relayCa: config.relayCa,
+        legacyApiOrigin: config.legacyApiOrigin,
+      });
       await local.initialize();
-      host.attachLocalServers(local);
+      void host.attachLocalServers(local).catch((error: unknown) => {
+        log.error("local", "Local servers not bound to the instances", {
+          error,
+        });
+      });
 
       let exiting = false;
       let stopping = false;

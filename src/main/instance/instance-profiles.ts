@@ -119,6 +119,10 @@ export class InstanceProfiles {
     return this.get(this.file.activeProfileId) ?? null;
   }
 
+  list(): readonly InstanceProfile[] {
+    return this.file.profiles;
+  }
+
   get(id: string | null): InstanceProfile | undefined {
     return this.file.profiles.find((profile) => profile.id === id);
   }

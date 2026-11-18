@@ -42,6 +42,7 @@ export const emptyState = (): LauncherState => ({
   servers: [],
   totalServers: 0,
   localServers: [],
+  localElsewhere: 0,
   localOptions: null,
   localConsole: null,
   connection: "connected",

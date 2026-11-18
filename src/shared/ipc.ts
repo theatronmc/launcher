@@ -77,6 +77,8 @@ export interface LauncherState {
   servers: LauncherServer[];
   totalServers: number;
   localServers: LocalServerView[];
+  /** Local servers that belong to other saved instances, listed under those. */
+  localElsewhere: number;
   localRecoveryWarning?: string | null;
   localOptions: LocalOptions | null;
   localConsole: {
@@ -116,7 +118,8 @@ export type LauncherCommand =
   /** Bedrock Support is the engine's server setting, the same one the web panel edits. */
   | { kind: "setBedrockSupport"; serverId: string; enabled: boolean }
   | { kind: "createLocal"; input: CreateLocalServer }
-  | { kind: "resumeLocal" | "stopLocal" | "restartLocal"; runtimeId: string }
+  | { kind: "resumeLocal"; runtimeId: string }
+  | { kind: "stopLocal" | "restartLocal"; runtimeId: string }
   | { kind: "loginBrowser" }
   /** Checks an address and describes the instance; nothing is saved. */
   | { kind: "discoverInstance"; address: string }

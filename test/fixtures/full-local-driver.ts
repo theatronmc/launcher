@@ -117,11 +117,18 @@ const cloud: RuntimeCloud = {
   publicAddressToken: (_tenant, server) =>
     api(`/api/tenants/servers/${server}/public-address-token`, {}),
 };
-const manager = new LocalServers(
-  join(root, "servers"),
-  testInstance(fixture.engine),
+const discovery = (await (
+  await fetch(`${fixture.engine}/.well-known/theatron-instance`)
+).json()) as { trust: { rootFingerprint: string } | null };
+const instance = testInstance(
+  fixture.engine,
+  null,
+  discovery.trust?.rootFingerprint ?? null,
+);
+const manager = new LocalServers({
+  root: join(root, "servers"),
   cloud,
-  (path) => ({
+  secret: (path) => ({
     read: () => Promise.resolve(vault.get(path) ?? null),
     write: (value) => {
       vault.set(path, value);
@@ -132,16 +139,18 @@ const manager = new LocalServers(
       return Promise.resolve();
     },
   }),
-  process.env.LAUNCHER_FIXTURE_WORKER ??
+  workerPath:
+    process.env.LAUNCHER_FIXTURE_WORKER ??
     fileURLToPath(
       new URL("../../src/main/paper/paper-worker.ts", import.meta.url),
     ),
-);
+});
 const view = () => manager.views([fixture.tenantId]).at(0);
 const requestId = randomUUID();
 let passed = false;
 try {
   await manager.initialize();
+  await manager.bindInstances([instance], instance.profileId);
   const targets = await api<PluginReleaseDownload[]>(
     "/api/tenants/plugin-releases",
   );

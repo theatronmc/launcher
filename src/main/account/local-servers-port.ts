@@ -9,11 +9,23 @@ import type {
   LocalServerView,
 } from "launcher/shared/local-servers.ts";
 
-/** What the launcher client asks of the local servers; the app wires the real ones in. */
+/** What the launcher asks of the local servers; the app wires the real ones in. */
 export interface LocalServersPort {
   readonly recoveryWarning: string | null;
   tenantOf(runtimeId: string): string;
-  views(tenantIds: readonly string[]): LocalServerView[];
+  /**
+   * Through its instance, for a server of the active one; locally only, for an earlier
+   * launcher's. Throws for a server that is not listed.
+   */
+  bindingOf(runtimeId: string): "instance" | "earlier";
+  /** The active instance's servers, of `tenantIds` only when given, and every earlier one. */
+  views(tenantIds: readonly string[] | null): LocalServerView[];
+  /** How many servers belong to other instances. */
+  elsewhere(): number;
+  /** The names of the servers bound to `instance`. */
+  boundTo(
+    instance: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
+  ): Promise<string[]>;
   filesystem(runtimeId: string): {
     list(runtimeId: string, path: string): Promise<LocalDirectoryView>;
     open(path: string, reveal?: boolean): Promise<void>;
@@ -37,6 +49,12 @@ export interface LocalServersPort {
   accountChanged(signedIn: boolean): void;
   /** Whether any server is running, or being prepared or stopped. */
   busy(): boolean;
-  /** The instance servers are configured and shared for; null while no instance is usable. */
-  bindInstance(instance: ActiveInstance | null): void;
+  /**
+   * The saved instances and the active profile, whatever its state: its servers stay listed and
+   * locally controllable. Refused while a server is in use and the active profile would change.
+   */
+  bindInstances(
+    saved: readonly ActiveInstance[],
+    activeProfileId: string | null,
+  ): Promise<void>;
 }

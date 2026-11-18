@@ -57,6 +57,11 @@ export type SharingState =
 
 export interface LocalServerView {
   id: string;
+  /**
+   * Created by an earlier launcher and not yet bound to a saved instance: only local actions
+   * (stop, console, files, settings) apply to it.
+   */
+  earlier: boolean;
   serverId: string | null;
   name: string;
   minecraftVersion: string;
