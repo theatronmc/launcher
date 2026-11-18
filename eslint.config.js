@@ -50,6 +50,20 @@ const sameDomain = {
   captured: { domain: "{{ from.element.captured.domain }}" },
 };
 
+/*
+ * The main-process domain graph, acyclic: every domain imports itself, platform and shared, plus
+ * the domains listed here. A collaborator that would need another edge is injected by main/app.
+ */
+const MAIN_DOMAIN_EDGES = {
+  account: ["instance"],
+  "local-servers": ["instance", "paper", "sharing"],
+};
+const domainEdges = Object.entries(MAIN_DOMAIN_EDGES).map(([from, to]) => ({
+  from: { element: { type: "main-domain", captured: { domain: from } } },
+  allow: { to: { element: { type: "main-domain", captured: { domain: to } } } },
+  message: `${from} may also import ${to.join(", ")}.`,
+}));
+
 const SOURCE_FILES = ["src/**/*.{ts,tsx}", "test/**/*.ts", "scripts/**/*.ts"];
 
 export default defineConfig(
@@ -208,8 +222,9 @@ export default defineConfig(
               from: { element: { types: ["main-domain"] } },
               allow: { to: { element: sameDomain } },
               message:
-                "A main domain imports only itself, main/platform and shared.",
+                "A main domain imports only itself, main/platform, shared and the domains MAIN_DOMAIN_EDGES lists for it.",
             },
+            ...domainEdges,
 
             allow(
               ["renderer-app"],

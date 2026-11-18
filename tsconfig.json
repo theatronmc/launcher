@@ -17,7 +17,8 @@
     "baseUrl": ".",
     "paths": {
       "launcher/*": ["./src/*"],
-      "launcher-test/*": ["./test/*"]
+      "launcher-test/*": ["./test/*"],
+      "launcher-package": ["./package.json"]
     }
   },
   "include": ["src", "test", "scripts", "vite.config.ts"]

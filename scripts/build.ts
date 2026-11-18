@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "vite";
@@ -46,4 +47,9 @@ const result = await Bun.build({
 if (!result.success)
   throw new Error(result.logs.map((log) => log.message).join("\n"));
 
-await build({ configFile: join(root, "vite.config.ts") });
+if (existsSync(join(root, "src/renderer/index.html")))
+  await build({ configFile: join(root, "vite.config.ts") });
+else
+  console.warn(
+    "src/renderer/index.html not found; the renderer was not built.",
+  );
