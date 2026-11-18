@@ -21,12 +21,8 @@ const problems: DiscoveryProblem[] = [
   { code: "timeout", origin: "https://a.example" },
   { code: "not-theatron", origin: "https://a.example" },
   { code: "http-error", origin: "https://a.example", status: 503 },
-  { code: "invalid-document", origin: "https://a.example", detail: "x" },
-  {
-    code: "unsupported-schema",
-    origin: "https://a.example",
-    schemaVersion: "v9",
-  },
+  { code: "invalid-document", origin: "https://a.example" },
+  { code: "unsupported-schema", origin: "https://a.example" },
   {
     code: "origin-mismatch",
     entered: "https://a.example",

@@ -12,8 +12,8 @@ export type DiscoveryProblem =
   | { code: "timeout"; origin: string }
   | { code: "not-theatron"; origin: string }
   | { code: "http-error"; origin: string; status: number }
-  | { code: "invalid-document"; origin: string; detail: string }
-  | { code: "unsupported-schema"; origin: string; schemaVersion: string }
+  | { code: "invalid-document"; origin: string }
+  | { code: "unsupported-schema"; origin: string }
   | { code: "origin-mismatch"; entered: string; declared: string }
   | { code: "identity-mismatch"; origin: string }
   | { code: "launcher-too-old"; minimum: number }
@@ -24,7 +24,9 @@ export type DiscoveryProblem =
   | { code: "foreign-link-code"; origin: string }
   | { code: "untrusted-instance"; origin: string };
 
-export type DiscoveryProblemCode = DiscoveryProblem["code"];
+/** A success carrying `T`, or the problem that refused it. */
+export type DiscoveryOutcome<T extends object = object> =
+  ({ ok: true } & T) | { ok: false; problem: DiscoveryProblem };
 
 /** The refusal worded in the launcher's language. */
 export function discoveryProblemMessage(problem: DiscoveryProblem): string {

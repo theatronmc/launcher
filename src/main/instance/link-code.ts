@@ -1,6 +1,6 @@
 import { isIPv6 } from "node:net";
 import type { DiscoveredInstance } from "launcher/main/instance/discover-instance.ts";
-import type { DiscoveryProblem } from "launcher/main/instance/discovery-problem.ts";
+import type { DiscoveryOutcome } from "launcher/main/instance/discovery-problem.ts";
 
 const PREFIX = "th1_";
 const FINGERPRINT_BYTES = 32;
@@ -8,7 +8,8 @@ const SECRET_BYTES = 32;
 const ORIGIN_MAX_LENGTH = 100;
 
 const BASE64URL = /^[A-Za-z\d_-]+$/;
-const ORIGIN = /^(https?):\/\/(\[[^\]]*\]|[^/?#@:[\]]+)(?::([1-9]\d{0,4}))?$/;
+const ORIGIN =
+  /^(?<scheme>https?):\/\/(?<host>\[[^\]]*\]|[^/?#@:[\]]+)(?::(?<port>[1-9]\d{0,4}))?$/;
 const DNS_NAME =
   /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/;
 const IPV4 = /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/;
@@ -31,14 +32,8 @@ function isIpv6Literal(address: string): boolean {
  */
 function isEngineOrigin(value: string): boolean {
   if (value.length > ORIGIN_MAX_LENGTH || value.includes("%")) return false;
-  const match = ORIGIN.exec(value);
-  if (!match) return false;
-  const [, scheme, host, port] = match as unknown as [
-    string,
-    "http" | "https",
-    string,
-    string | undefined,
-  ];
+  const { scheme, host, port } = ORIGIN.exec(value)?.groups ?? {};
+  if (!scheme || !host) return false;
   const hostValid = host.startsWith("[")
     ? isIpv6Literal(host.slice(1, -1))
     : IPV4.test(host)
@@ -46,7 +41,7 @@ function isEngineOrigin(value: string): boolean {
       : DNS_NAME.test(host);
   return (
     hostValid &&
-    (port === undefined ||
+    (!port ||
       (Number(port) <= 65535 &&
         Number(port) !== (scheme === "http" ? 80 : 443)))
   );
@@ -56,7 +51,7 @@ function isEngineOrigin(value: string): boolean {
  * Reads a `th1_` link code without using its secret: the fingerprint of the instance root it pins
  * and the engine origin it enrolls with. `null` when the code is not a well-formed v1 code.
  */
-export function linkCodeFingerprint(code: string): LinkCodeParts | null {
+export function parseLinkCode(code: string): LinkCodeParts | null {
   if (!code.startsWith(PREFIX)) return null;
   const encoded = code.slice(PREFIX.length);
   if (!BASE64URL.test(encoded)) return null;
@@ -81,8 +76,8 @@ export function linkCodeFingerprint(code: string): LinkCodeParts | null {
 export function checkLinkCode(
   code: string,
   instance: Pick<DiscoveredInstance, "apiOrigin" | "trust">,
-): { ok: true } | { ok: false; problem: DiscoveryProblem } {
-  const parts = linkCodeFingerprint(code);
+): DiscoveryOutcome {
+  const parts = parseLinkCode(code);
   if (!parts) return { ok: false, problem: { code: "invalid-link-code" } };
   if (instance.trust === null)
     return {

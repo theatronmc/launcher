@@ -7,27 +7,28 @@ import {
   type InstanceDiscoveryPluginTarget,
 } from "launcher/shared/core/instance-discovery.ts";
 import { isRecord } from "launcher/shared/core/guards.ts";
-import type { DiscoveryProblem } from "launcher/main/instance/discovery-problem.ts";
+import type {
+  DiscoveryOutcome,
+  DiscoveryProblem,
+} from "launcher/main/instance/discovery-problem.ts";
 import {
   enteredOrigin,
-  originRefusal,
-  relayEndpoint,
+  isRelayEndpoint,
+  originProblem,
 } from "launcher/main/instance/origins.ts";
 
 /** The most a discovery document may weigh; a real one is a few hundred bytes. */
 export const DISCOVERY_MAX_BYTES = 64 * 1024;
-export const DISCOVERY_TIMEOUT_MS = 15_000;
+const DISCOVERY_TIMEOUT_MS = 15_000;
 
 /** An instance whose discovery document passed every check, with where it was found. */
 export interface DiscoveredInstance extends InstanceDiscovery {
-  /** The origin the person entered; equal to `panelOrigin`. */
-  enteredOrigin: string;
   discoveredAt: string;
 }
 
-export type DiscoveryResult =
-  | { ok: true; instance: DiscoveredInstance }
-  | { ok: false; problem: DiscoveryProblem };
+export type DiscoveryResult = DiscoveryOutcome<{
+  instance: DiscoveredInstance;
+}>;
 
 export interface DiscoveryDeps {
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -37,8 +38,7 @@ export interface DiscoveryDeps {
   launcherProtocol?: number;
 }
 
-type Fetched =
-  { ok: true; document: unknown } | { ok: false; problem: DiscoveryProblem };
+type Fetched = DiscoveryOutcome<{ document: unknown }>;
 
 const TLS_CODE =
   /^(CERT_|ERR_TLS_|ERR_SSL_)|SELF_SIGNED_CERT|UNABLE_TO_(VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT)|HOSTNAME_MISMATCH|ERROR_IN_CERT/;
@@ -91,15 +91,15 @@ async function readCapped(response: Response): Promise<string | null> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-/** One request for the discovery document at `origin`; any redirect is refused, never followed. */
+/** One request for the discovery document at `origin`. Every redirect is refused, including to the same origin. */
 async function fetchDocument(
   origin: string,
   { fetch: request = fetch, timeoutMs = DISCOVERY_TIMEOUT_MS }: DiscoveryDeps,
 ): Promise<Fetched> {
   const url = `${origin}${INSTANCE_DISCOVERY_PATH}`;
-  const invalid = (detail: string): Fetched => ({
+  const invalid = (): Fetched => ({
     ok: false,
-    problem: { code: "invalid-document", origin, detail },
+    problem: { code: "invalid-document", origin },
   });
   try {
     const response = await request(url, {
@@ -137,14 +137,14 @@ async function fetchDocument(
         .startsWith("application/json")
     ) {
       await response.body?.cancel();
-      return invalid("content type is not JSON");
+      return invalid();
     }
     const text = await readCapped(response);
-    if (text === null) return invalid("body over the size limit");
+    if (text === null) return invalid();
     try {
       return { ok: true, document: JSON.parse(text) as unknown };
     } catch {
-      return invalid("body is not JSON");
+      return invalid();
     }
   } catch (error) {
     if (isTimeout(error))
@@ -165,85 +165,57 @@ function isCanonicalOrigin(value: string): boolean {
   }
 }
 
-/** A document origin must be canonical and meet the HTTPS-or-loopback rule the entered one did. */
 function declaredOriginProblem(
   origin: string,
-  field: string,
   pageOrigin: string,
   enteredIsLoopback: boolean,
 ): DiscoveryProblem | null {
   if (!isCanonicalOrigin(origin))
-    return {
-      code: "invalid-document",
-      origin: pageOrigin,
-      detail: `${field} is not an origin`,
-    };
+    return { code: "invalid-document", origin: pageOrigin };
   const url = new URL(origin);
-  const refusal = originRefusal(url);
-  if (refusal !== null || (url.protocol === "http:" && !enteredIsLoopback))
-    return { code: "insecure-origin", origin };
-  return null;
+  return (
+    originProblem(url) ??
+    (url.protocol === "http:" && !enteredIsLoopback
+      ? { code: "insecure-origin", origin }
+      : null)
+  );
 }
 
 function validate(
   document: unknown,
   origin: string,
-):
-  | { ok: true; discovery: InstanceDiscovery }
-  | { ok: false; problem: DiscoveryProblem } {
+): DiscoveryOutcome<{ discovery: InstanceDiscovery }> {
   if (
     isRecord(document) &&
     document.schemaVersion !== INSTANCE_DISCOVERY_SCHEMA
-  ) {
-    return {
-      ok: false,
-      problem: {
-        code: "unsupported-schema",
-        origin,
-        schemaVersion:
-          typeof document.schemaVersion === "string"
-            ? document.schemaVersion
-            : "",
-      },
-    };
-  }
+  )
+    return { ok: false, problem: { code: "unsupported-schema", origin } };
   if (!isInstanceDiscovery(document))
-    return {
-      ok: false,
-      problem: {
-        code: "invalid-document",
-        origin,
-        detail: "does not match the discovery document",
-      },
-    };
+    return { ok: false, problem: { code: "invalid-document", origin } };
   return { ok: true, discovery: document };
+}
+
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    isRecord(item)
+      ? Object.fromEntries(
+          Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : item,
+  );
 }
 
 /**
  * Finds the Theatron instance a person named and checks it is one this launcher can use. Nothing
- * is trusted beyond the entered origin: the document must name that same origin, and a separate API
- * origin must vouch for the same identity.
+ * is trusted beyond the entered origin: it must be the panel or the API origin the document
+ * declares, and the other of the two must serve an identical document.
  */
 export async function discoverInstance(
   input: string,
   deps: DiscoveryDeps = {},
 ): Promise<DiscoveryResult> {
   const entered = enteredOrigin(input);
-  if (!entered.ok) {
-    switch (entered.refusal) {
-      case "invalid":
-        return { ok: false, problem: { code: "invalid-address" } };
-      case "credentials":
-        return { ok: false, problem: { code: "credentials-in-address" } };
-      case "scheme":
-        return { ok: false, problem: { code: "unsupported-scheme" } };
-      case "insecure":
-        return {
-          ok: false,
-          problem: { code: "insecure-origin", origin: entered.origin },
-        };
-    }
-  }
+  if (!entered.ok) return entered;
   const { origin, loopback } = entered;
   const fail = (problem: DiscoveryProblem): DiscoveryResult => ({
     ok: false,
@@ -256,14 +228,11 @@ export async function discoverInstance(
   if (!checked.ok) return fail(checked.problem);
   const { discovery } = checked;
 
-  for (const [field, value] of [
-    ["panelOrigin", discovery.panelOrigin],
-    ["apiOrigin", discovery.apiOrigin],
-  ] as const) {
-    const problem = declaredOriginProblem(value, field, origin, loopback);
+  for (const declared of [discovery.panelOrigin, discovery.apiOrigin]) {
+    const problem = declaredOriginProblem(declared, origin, loopback);
     if (problem) return fail(problem);
   }
-  if (discovery.panelOrigin !== origin)
+  if (origin !== discovery.panelOrigin && origin !== discovery.apiOrigin)
     return fail({
       code: "origin-mismatch",
       entered: origin,
@@ -279,37 +248,26 @@ export async function discoverInstance(
     return fail({ code: "no-plugin-target", origin });
 
   const sharing = discovery.capabilities.onlineSharing;
-  if (sharing) {
-    try {
-      relayEndpoint(sharing.relayEndpoint);
-    } catch {
-      return fail({
-        code: "invalid-document",
-        origin,
-        detail: "relayEndpoint is not host:port",
-      });
-    }
-  }
+  if (sharing && !isRelayEndpoint(sharing.relayEndpoint))
+    return fail({ code: "invalid-document", origin });
 
-  if (discovery.apiOrigin !== origin) {
-    const api = await fetchDocument(discovery.apiOrigin, deps);
-    if (!api.ok) return fail(api.problem);
-    const vouched = validate(api.document, discovery.apiOrigin);
+  if (discovery.apiOrigin !== discovery.panelOrigin) {
+    const otherOrigin =
+      origin === discovery.panelOrigin
+        ? discovery.apiOrigin
+        : discovery.panelOrigin;
+    const other = await fetchDocument(otherOrigin, deps);
+    if (!other.ok) return fail(other.problem);
+    const vouched = validate(other.document, otherOrigin);
     if (!vouched.ok) return fail(vouched.problem);
-    const other = vouched.discovery;
-    if (
-      other.instanceId !== discovery.instanceId ||
-      other.panelOrigin !== discovery.panelOrigin ||
-      other.apiOrigin !== discovery.apiOrigin
-    )
-      return fail({ code: "identity-mismatch", origin: discovery.apiOrigin });
+    if (canonicalJson(vouched.discovery) !== canonicalJson(discovery))
+      return fail({ code: "identity-mismatch", origin: otherOrigin });
   }
 
   return {
     ok: true,
     instance: {
       ...discovery,
-      enteredOrigin: origin,
       discoveredAt: (deps.now?.() ?? new Date()).toISOString(),
     },
   };
@@ -319,9 +277,7 @@ export async function discoverInstance(
 export function pluginTargetFor(
   instance: Pick<DiscoveredInstance, "plugin">,
   minecraftVersion: string,
-):
-  | { ok: true; target: InstanceDiscoveryPluginTarget }
-  | { ok: false; problem: DiscoveryProblem } {
+): DiscoveryOutcome<{ target: InstanceDiscoveryPluginTarget }> {
   const target = instance.plugin.targets.find(
     (candidate) => candidate.minecraftVersion === minecraftVersion,
   );

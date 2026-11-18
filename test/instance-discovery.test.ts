@@ -97,7 +97,6 @@ describe("discoverInstance accepts", () => {
     expect(result.instance).toMatchObject({
       instanceId: INSTANCE_ID,
       panelOrigin: origin,
-      enteredOrigin: origin,
       discoveredAt: "2026-11-18T10:00:00.000Z",
     });
     expect(hits()).toBe(1);
@@ -108,7 +107,7 @@ describe("discoverInstance accepts", () => {
     const result = await discoverInstance(
       `${origin}/workspace/servers/x?y=1#z`,
     );
-    expect(result.ok && result.instance.enteredOrigin).toBe(origin);
+    expect(result.ok && result.instance.panelOrigin).toBe(origin);
   });
 
   test("a bare loopback host and port", async () => {
@@ -128,6 +127,37 @@ describe("discoverInstance accepts", () => {
     const result = await discoverInstance(panel.origin);
     expect(result.ok && result.instance.apiOrigin).toBe(apiOrigin);
     expect(panel.hits()).toBe(1);
+  });
+});
+
+describe("discoverInstance accepts the API origin as entered", () => {
+  test("when the panel vouches for the same document", async () => {
+    let panelOrigin = "";
+    let apiOrigin = "";
+    const panel = serve(() =>
+      Response.json(documentFor(panelOrigin, apiOrigin)),
+    );
+    const api = serve(() => Response.json(documentFor(panelOrigin, apiOrigin)));
+    panelOrigin = panel;
+    apiOrigin = api;
+    const result = await discoverInstance(api);
+    expect(result.ok && result.instance.apiOrigin).toBe(api);
+    expect(result.ok && result.instance.panelOrigin).toBe(panel);
+  });
+
+  test("not when the panel serves a differing document", async () => {
+    let panelOrigin = "";
+    let apiOrigin = "";
+    const panel = serve(() =>
+      Response.json(documentFor(panelOrigin, apiOrigin, { trust: null })),
+    );
+    const api = serve(() => Response.json(documentFor(panelOrigin, apiOrigin)));
+    panelOrigin = panel;
+    apiOrigin = api;
+    expect(problemOf(await discoverInstance(api))).toEqual({
+      code: "identity-mismatch",
+      origin: panel,
+    });
   });
 });
 
@@ -291,7 +321,6 @@ describe("discoverInstance refuses", () => {
     expect(problemOf(await discoverInstance(origin))).toEqual({
       code: "unsupported-schema",
       origin,
-      schemaVersion: "instance-discovery.v2",
     });
   });
 
@@ -328,6 +357,46 @@ describe("discoverInstance refuses", () => {
       ),
     );
     const { origin } = instance((o) => documentFor(o, other));
+    expect(problemOf(await discoverInstance(origin))).toEqual({
+      code: "identity-mismatch",
+      origin: other,
+    });
+  });
+
+  test("an API origin serving a document with another trust root", async () => {
+    const other = serve(() =>
+      Response.json(
+        documentFor(panelOrigin, other, {
+          trust: { rootFingerprint: "cd".repeat(32) },
+        }),
+      ),
+    );
+    let panelOrigin = "";
+    const { origin } = instance((o) => {
+      panelOrigin = o;
+      return documentFor(o, other);
+    });
+    expect(problemOf(await discoverInstance(origin))).toEqual({
+      code: "identity-mismatch",
+      origin: other,
+    });
+  });
+
+  test("an API origin serving a document with other plugin targets", async () => {
+    const other = serve(() =>
+      Response.json(
+        documentFor(panelOrigin, other, {
+          plugin: {
+            targets: [{ minecraftVersion: "1.21.10", pluginVersion: "9.9.9" }],
+          },
+        }),
+      ),
+    );
+    let panelOrigin = "";
+    const { origin } = instance((o) => {
+      panelOrigin = o;
+      return documentFor(o, other);
+    });
     expect(problemOf(await discoverInstance(origin))).toEqual({
       code: "identity-mismatch",
       origin: other,

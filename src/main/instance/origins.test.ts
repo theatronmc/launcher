@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   configuredOrigin,
   enteredOrigin,
+  isRelayEndpoint,
   relayEndpoint,
   serverUrl,
 } from "launcher/main/instance/origins.ts";
@@ -38,6 +39,7 @@ describe("relayEndpoint", () => {
     "rejects %s",
     (value) => {
       expect(() => relayEndpoint(value)).toThrow();
+      expect(isRelayEndpoint(value)).toBe(false);
     },
   );
 });
@@ -72,13 +74,16 @@ describe("enteredOrigin", () => {
   });
 
   test.each([
-    ["", "invalid"],
-    ["two words", "invalid"],
-    ["https://", "invalid"],
-    ["ftp://example.org", "scheme"],
-    ["https://u:p@example.org", "credentials"],
-    ["http://example.org", "insecure"],
-  ])("refuses %j as %s", (input, refusal) => {
-    expect(enteredOrigin(input)).toMatchObject({ ok: false, refusal });
+    ["", "invalid-address"],
+    ["two words", "invalid-address"],
+    ["https://", "invalid-address"],
+    ["ftp://example.org", "unsupported-scheme"],
+    ["https://u:p@example.org", "credentials-in-address"],
+    ["http://example.org", "insecure-origin"],
+  ])("refuses %j as %s", (input, code) => {
+    expect(enteredOrigin(input)).toMatchObject({
+      ok: false,
+      problem: { code },
+    });
   });
 });

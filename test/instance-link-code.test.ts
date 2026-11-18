@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readCoreFixture } from "launcher-test/fixtures/core-fixtures.ts";
 import {
   checkLinkCode,
-  linkCodeFingerprint,
+  parseLinkCode,
 } from "launcher/main/instance/link-code.ts";
 
 interface Vectors {
@@ -13,16 +13,16 @@ interface Vectors {
 const vectors = readCoreFixture("2026-11-18/link-code-v1.json") as Vectors;
 const FINGERPRINT = vectors.valid[0].rootFingerprint;
 
-describe("linkCodeFingerprint", () => {
+describe("parseLinkCode", () => {
   test.each(vectors.valid)("reads the code for $engineUrl", (vector) => {
-    expect(linkCodeFingerprint(vector.code)).toEqual({
+    expect(parseLinkCode(vector.code)).toEqual({
       fingerprint: vector.rootFingerprint,
       engineOrigin: vector.engineUrl,
     });
   });
 
   test.each(vectors.invalid)("refuses $name", (vector) => {
-    expect(linkCodeFingerprint(vector.arguments)).toBeNull();
+    expect(parseLinkCode(vector.arguments)).toBeNull();
   });
 });
 
