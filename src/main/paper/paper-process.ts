@@ -1,6 +1,5 @@
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { t } from "launcher/main/platform/language.ts";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import {
   appendFileSync,
@@ -16,6 +15,11 @@ import { basename, isAbsolute } from "node:path";
 import { log, SERVER_LOG_FOLDER } from "launcher/main/platform/logger.ts";
 import { validPort } from "launcher/main/paper/paper-args.ts";
 import { isWorkerErrorCode } from "launcher/main/paper/worker-errors.ts";
+import {
+  workerInput,
+  type WorkerChild,
+  type WorkerHost,
+} from "launcher/main/paper/worker-host.ts";
 import { StringDecoder } from "node:string_decoder";
 
 export interface PaperProcessSnapshot {
@@ -83,7 +87,7 @@ function stripControlCharacters(text: string): string {
 
 /** Owns one Paper process and its bounded, redacted local console. */
 export class PaperProcess {
-  private child: ChildProcessWithoutNullStreams | null = null;
+  private child: WorkerChild | null = null;
   private ready = false;
   private lastError: string | null = null;
   private enrollmentFailure: string | null = null;
@@ -98,9 +102,9 @@ export class PaperProcess {
   private readonly secrets = new Set<string>();
   private statusQueue: Promise<unknown> = Promise.resolve();
 
-  private readonly workerPath: string | undefined;
-  constructor(workerPath?: string, directory?: string) {
-    this.workerPath = workerPath;
+  private readonly worker: WorkerHost | undefined;
+  constructor(worker?: WorkerHost, directory?: string) {
+    this.worker = worker;
     if (directory) this.openLog(directory);
   }
 
@@ -189,8 +193,7 @@ export class PaperProcess {
   async start(options: PaperStart): Promise<void> {
     if (this.child) throw new AuthoredError("Main.paper.alreadyStarted");
     if (
-      !this.workerPath ||
-      !isAbsolute(this.workerPath) ||
+      !this.worker ||
       !isAbsolute(options.java) ||
       !isAbsolute(options.directory) ||
       !Number.isSafeInteger(options.ramMb) ||
@@ -214,14 +217,16 @@ export class PaperProcess {
       ramMb: options.ramMb,
       java: options.java,
     });
-    const child = spawn(process.execPath, [this.workerPath], {
-      shell: false,
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      stdio: ["pipe", "pipe", "pipe", "ipc"],
-      windowsHide: true,
-    }) as ChildProcessWithoutNullStreams;
+    let child: WorkerChild;
+    try {
+      child = this.worker.launch();
+    } catch (error) {
+      ownedDirectories.delete(options.directory);
+      log.error("paper", "Could not spawn the supervisor", { runtime, error });
+      throw new AuthoredError("Main.paper.runtimeStartFailed");
+    }
     let workerError: string | null = null;
-    child.on("message", (message: unknown) => {
+    child.onMessage((message: unknown) => {
       const value = message as {
         kind?: unknown;
         code?: unknown;
@@ -246,9 +251,6 @@ export class PaperProcess {
       }
     });
     this.child = child;
-    child.stdin.on("error", () => {
-      /* Exit/close settles pending work with a safe error. */
-    });
     this.readLines(child.stdout);
     this.readLines(child.stderr);
     const close = (error: string | null) => {
@@ -259,11 +261,11 @@ export class PaperProcess {
       this.lastError = error;
       this.events.emit("closed");
     };
-    child.once("error", (error) => {
+    child.onSpawnError((error) => {
       log.error("paper", "Could not spawn the supervisor", { runtime, error });
       close(t("Main.paper.runtimeStartFailed"));
     });
-    child.once("close", (code, signal) => {
+    child.onExit((code, signal) => {
       // Exit code and signal tell an OOM kill, a crash and a clean stop apart.
       const clean = this.expectedStop && code === 0 && !signal;
       const fields = { runtime, code, signal, expectedStop: this.expectedStop };
@@ -272,9 +274,11 @@ export class PaperProcess {
       close(workerError ?? (clean ? null : t("Main.paper.unexpectedStop")));
     });
     const ready = this.waitForReady();
-    child.send(options, (error) => {
-      if (error) close(t("Main.paper.supervisorStartFailed"));
-    });
+    try {
+      child.send(options);
+    } catch {
+      close(t("Main.paper.supervisorStartFailed"));
+    }
     await ready;
   }
 
@@ -386,14 +390,13 @@ export class PaperProcess {
   }
 
   private write(command: string): void {
-    if (
-      !this.child ||
-      !this.ready ||
-      this.expectedStop ||
-      !this.child.stdin.writable
-    )
+    if (!this.child || !this.ready || this.expectedStop)
       throw new AuthoredError("Main.paper.notReady");
-    this.child.stdin.write(`${command}\n`);
+    try {
+      this.child.send(workerInput(command));
+    } catch {
+      throw new AuthoredError("Main.paper.notReady");
+    }
   }
 
   sendCommand(input: string): void {
@@ -475,13 +478,19 @@ export class PaperProcess {
         else resolve();
       };
       const timer = setTimeout(() => {
-        log.warn("paper", "Stop still running after 60 s", { pid: child.pid });
+        log.warn("paper", "Stop still running after 60 s", {
+          pid: child.pid(),
+        });
         this.events.off("closed", closed);
         this.lastError = t("Main.paper.stopStillRunning");
         reject(new AuthoredError("Main.paper.stopStillRunning"));
       }, 60_000);
       this.events.once("closed", closed);
-      child.stdin.write("stop\n");
+      try {
+        child.send(workerInput("stop"));
+      } catch {
+        /* The supervisor is already ending; its exit settles this stop. */
+      }
     });
     this.stopping = stopped.finally(() => {
       this.stopping = null;

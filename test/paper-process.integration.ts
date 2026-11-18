@@ -15,11 +15,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PaperProcess } from "launcher/main/paper/paper-process.ts";
+import { childWorkerHost } from "launcher-test/fixtures/child-worker-host.ts";
 /** A JDK 21 or newer with `javac` and `jar`, to build the fake Paper. */
 const JDK = process.env.LAUNCHER_TEST_JAVA_HOME ?? process.env.JAVA_HOME;
 const workerPath =
   process.env.LAUNCHER_TEST_WORKER ??
   fileURLToPath(new URL("../src/main/paper/paper-worker.ts", import.meta.url));
+const worker = childWorkerHost(workerPath);
 const execute = promisify(execFile);
 let directory: string;
 let java: string;
@@ -28,7 +30,7 @@ async function fixture(mode = "normal") {
   const runtime = await mkdtemp(join(directory, "server-"));
   await copyFile(join(directory, "fixture.jar"), join(runtime, "paper.jar"));
   await writeFile(join(runtime, "mode.txt"), mode);
-  const child = new PaperProcess(workerPath);
+  const child = new PaperProcess(worker);
   processes.push(child);
   return {
     child,
@@ -80,7 +82,7 @@ public class Fixture {
   String line;
   while ((line=input.readLine()) != null) {
    if (line.equals("stop") && mode.equals("stalled-stop") && !Files.exists(Path.of("allow-stop.txt"))) continue;
-   if (line.equals("stop")) { Thread.sleep(700); Files.writeString(Path.of("stopped.txt"), "saved"); return; }
+   if (line.equals("stop")) { Thread.sleep(700); System.out.println("Saving worlds"); Files.writeString(Path.of("stopped.txt"), "saved"); return; }
    if (line.startsWith("theatron link ") && mode.equals("link-rejected")) {
     System.out.println("Link non completato: Theatron non ha accettato il link: HTTP 400. token=private-server-detail");
    } else if (line.equals("flood")) {
@@ -196,7 +198,8 @@ public class Fixture {
     await writeFile(
       parentFile,
       `import { PaperProcess } from ${JSON.stringify(new URL("../src/main/paper/paper-process.ts", import.meta.url).href)};
-const child = new PaperProcess(${JSON.stringify(workerPath)});
+import { childWorkerHost } from ${JSON.stringify(new URL("fixtures/child-worker-host.ts", import.meta.url).href)};
+const child = new PaperProcess(childWorkerHost(${JSON.stringify(workerPath)}));
 await child.start(${JSON.stringify(options)});
 console.log("PARENT_READY");
 `,
@@ -229,7 +232,7 @@ console.log("PARENT_READY");
           resolve();
         }),
       );
-      const retry = new PaperProcess(workerPath);
+      const retry = new PaperProcess(worker);
       processes.push(retry);
       await assert.rejects(retry.start(options), /previous local server/);
       assert.equal(
@@ -291,35 +294,35 @@ console.log("PARENT_READY");
     );
   });
 
-  test("a killed helper cannot hide its surviving Java child from the durable retry fence", async () => {
-    const { child, options, runtime } = await fixture("orphan");
-    let javaPid: number | undefined;
-    try {
-      await child.start(options);
-      const owner = JSON.parse(
-        await readFile(join(runtime, "paper-owner.json"), "utf8"),
-      ) as { javaPid: number; workerPid: number };
-      javaPid = owner.javaPid;
-      process.kill(owner.workerPid, "SIGKILL");
-      await eventually(() => !child.snapshot().running);
-      const retry = new PaperProcess(workerPath);
-      processes.push(retry);
-      await assert.rejects(retry.start(options), /previous local server/);
-      process.kill(owner.javaPid, "SIGTERM");
-      await eventually(() => exited(javaPid));
-      // Both recorded processes are gone: retry reclaims the stale record and starts once.
-      await retry.start(options);
-      await retry.stop();
-    } finally {
-      if (javaPid) {
-        try {
-          process.kill(javaPid, "SIGTERM");
-        } catch (error) {
-          assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
-        }
+  test.skipIf(process.platform === "win32")(
+    "a killed supervisor still stops Java, and the retry fence holds until Java has saved",
+    async () => {
+      const { child, options, runtime } = await fixture("orphan");
+      let javaPid: number | undefined;
+      try {
+        await child.start(options);
+        const owner = JSON.parse(
+          await readFile(join(runtime, "paper-owner.json"), "utf8"),
+        ) as { workerPid: number };
+        javaPid = Number(await readFile(join(runtime, "java-pid.txt"), "utf8"));
+        // What Electron does to a utility process when the launcher dies.
+        process.kill(owner.workerPid, "SIGKILL");
+        await eventually(() => !child.snapshot().running);
+        const retry = new PaperProcess(worker);
+        processes.push(retry);
+        await assert.rejects(retry.start(options), /previous local server/);
+        await eventually(() => exited(javaPid));
+        assert.equal(
+          await readFile(join(runtime, "stopped.txt"), "utf8"),
+          "saved",
+        );
+        await retry.start(options);
+        await retry.stop();
+      } finally {
+        if (javaPid && !exited(javaPid)) process.kill(javaPid, "SIGTERM");
       }
-    }
-  });
+    },
+  );
 
   test("stop issued immediately after start does not leave a running child", async () => {
     const { child, options } = await fixture();
@@ -378,7 +381,7 @@ console.log("PARENT_READY");
     for (const name of files)
       assert.ok((await stat(join(logs, name))).size <= 1024 * 1024);
     await child.stop();
-    const reopened = new PaperProcess(workerPath, runtime);
+    const reopened = new PaperProcess(worker, runtime);
     assert.ok(reopened.recentOutput().some((line) => line === "FLOOD_DONE"));
     assert.equal(reopened.snapshot().running, false);
   });

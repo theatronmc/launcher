@@ -15,7 +15,10 @@ export function isWorkerErrorCode(value: unknown): value is WorkerErrorCode {
 }
 /** Raised by the worker's single-owner check; its `code` is what reaches the launcher. */
 export class WorkerError extends Error {
-  constructor(readonly code: WorkerErrorCode) {
-    super(code);
+  constructor(
+    readonly code: WorkerErrorCode,
+    cause?: unknown,
+  ) {
+    super(code, { cause });
   }
 }
