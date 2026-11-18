@@ -5,7 +5,7 @@ import {
 import type { MessageKey } from "launcher/shared/i18n/translator.ts";
 import { Select } from "launcher/renderer/components/ui/select.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 /** Each language written in itself, so the picker reads the same whatever language is active. */
 const NAMES: Record<InterfaceLanguage, MessageKey> = {
@@ -17,11 +17,11 @@ const NAMES: Record<InterfaceLanguage, MessageKey> = {
 export function LanguagePicker({
   language,
   busy,
-  invoke,
+  invokeLocked,
 }: {
   language: InterfaceLanguage;
   busy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
 }) {
   const { t } = useLauncherIntl();
   return (
@@ -42,7 +42,8 @@ export function LanguagePicker({
           const chosen = OFFERED_INTERFACE_LANGUAGES.find(
             (offered) => offered === next,
           );
-          if (chosen) void invoke({ kind: "setLanguage", language: chosen });
+          if (chosen)
+            void invokeLocked({ kind: "setLanguage", language: chosen });
         }}
       />
     </div>

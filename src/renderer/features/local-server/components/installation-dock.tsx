@@ -6,7 +6,7 @@ import {
   undismissedRows,
 } from "launcher/renderer/features/local-server/utils/dock-dismissal.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 /** Space kept between the dock and the window edge, added to the content inset it reports. */
 const DOCK_MARGIN = 24;
@@ -21,7 +21,7 @@ export function InstallationDock({
   onLogs,
   contentRef,
   commandBusy,
-  invoke,
+  invokeLocked,
   onHeightChange,
 }: {
   servers: LocalServerView[];
@@ -30,7 +30,7 @@ export function InstallationDock({
   /** The content column the dock lines up with. */
   contentRef: RefObject<HTMLDivElement | null>;
   commandBusy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   /** Reports the height the content must leave free at its bottom. */
   onHeightChange: (height: number) => void;
 }) {
@@ -91,7 +91,7 @@ export function InstallationDock({
             key={local.id}
             local={local}
             commandBusy={commandBusy}
-            invoke={invoke}
+            invokeLocked={invokeLocked}
             onConsole={() => {
               onConsole(local.id);
             }}

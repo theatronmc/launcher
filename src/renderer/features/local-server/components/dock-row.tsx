@@ -6,7 +6,7 @@ import type {
 import type { MessageKey } from "launcher/shared/i18n/translator.ts";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 const PHASE_LABELS: Record<LocalPhase, MessageKey> = {
   admitting: "Dock.phase.admitting",
@@ -26,14 +26,14 @@ const PHASE_LABELS: Record<LocalPhase, MessageKey> = {
 export function DockRow({
   local,
   commandBusy,
-  invoke,
+  invokeLocked,
   onConsole,
   onLogs,
   onDismiss,
 }: {
   local: LocalServerView;
   commandBusy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   onConsole: () => void;
   onLogs: () => void;
   onDismiss: () => void;
@@ -75,7 +75,7 @@ export function DockRow({
             variant="secondary"
             disabled={commandBusy}
             onClick={() =>
-              void invoke({ kind: "resumeLocal", runtimeId: local.id })
+              void invokeLocked({ kind: "resumeLocal", runtimeId: local.id })
             }
           >
             {local.complete ? t("Dock.start") : t("Dock.retry")}
@@ -87,7 +87,7 @@ export function DockRow({
             variant="secondary"
             disabled={commandBusy}
             onClick={() =>
-              void invoke({ kind: "restartLocal", runtimeId: local.id })
+              void invokeLocked({ kind: "restartLocal", runtimeId: local.id })
             }
           >
             {t("Dock.restart")}
@@ -99,7 +99,7 @@ export function DockRow({
             variant="ghost"
             disabled={commandBusy}
             onClick={() =>
-              void invoke({ kind: "stopLocal", runtimeId: local.id })
+              void invokeLocked({ kind: "stopLocal", runtimeId: local.id })
             }
           >
             {t("Dock.stop")}

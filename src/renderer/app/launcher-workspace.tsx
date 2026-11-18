@@ -31,8 +31,8 @@ export function LauncherWorkspace({
   setMessage,
   navigation,
   navigate,
-  invoke,
-  invokeOutOfBand,
+  invokeLocked,
+  invokeUnlocked,
   openLocal,
 }: Pick<
   Controller,
@@ -41,8 +41,8 @@ export function LauncherWorkspace({
   | "setMessage"
   | "navigation"
   | "navigate"
-  | "invoke"
-  | "invokeOutOfBand"
+  | "invokeLocked"
+  | "invokeUnlocked"
   | "openLocal"
 > & {
   user: AuthUser;
@@ -68,7 +68,7 @@ export function LauncherWorkspace({
 
   /** Opens the server's `launcher-logs/` in Finder/Explorer, under the same checks as Filesystem. */
   function openServerLogs(runtimeId: string) {
-    invokeOutOfBand({
+    invokeUnlocked({
       kind: "revealLocalPath",
       runtimeId,
       path: "launcher-logs",
@@ -97,7 +97,7 @@ export function LauncherWorkspace({
         state={state}
         busy={busy}
         refreshing={refreshing}
-        invoke={invoke}
+        invokeLocked={invokeLocked}
         openLocal={openLocal}
         openCreate={() => {
           setCreate(true);
@@ -106,7 +106,7 @@ export function LauncherWorkspace({
           <LanguagePicker
             language={state.language}
             busy={busy}
-            invoke={invoke}
+            invokeLocked={invokeLocked}
           />
         }
       />
@@ -116,7 +116,7 @@ export function LauncherWorkspace({
       <LocalFilesystemPage
         key={`${user.id}:${selectedLocal.id}`}
         local={selectedLocal}
-        invoke={invokeOutOfBand}
+        invokeUnlocked={invokeUnlocked}
       />
     );
   } else {
@@ -133,8 +133,8 @@ export function LauncherWorkspace({
             : []
         }
         busy={busy}
-        invoke={invoke}
-        request={invokeOutOfBand}
+        invokeLocked={invokeLocked}
+        invokeUnlocked={invokeUnlocked}
         onLogs={() => {
           openServerLogs(selectedLocal.id);
         }}
@@ -142,7 +142,7 @@ export function LauncherWorkspace({
           <>
             <OnlineSharingPanel
               local={selectedLocal}
-              invoke={invokeOutOfBand}
+              invokeUnlocked={invokeUnlocked}
             />
             <BedrockPanel
               local={selectedLocal}
@@ -153,7 +153,7 @@ export function LauncherWorkspace({
                 ),
               )}
               offline={state.connection === "unavailable"}
-              invoke={invoke}
+              invokeLocked={invokeLocked}
             />
           </>
         }
@@ -175,7 +175,7 @@ export function LauncherWorkspace({
       <LauncherSidebar
         email={user.email}
         busy={busy}
-        invoke={invoke}
+        invokeLocked={invokeLocked}
         server={
           selectedLocal
             ? { name: selectedLocal.name, section: localPage }
@@ -213,7 +213,7 @@ export function LauncherWorkspace({
                 close={() => {
                   setCreate(false);
                 }}
-                invoke={invoke}
+                invokeLocked={invokeLocked}
               />
             )}
             {feedbackText && <FeedbackAlert text={feedbackText} />}
@@ -239,7 +239,7 @@ export function LauncherWorkspace({
           onConsole={openLocal}
           onLogs={openServerLogs}
           commandBusy={busy}
-          invoke={invoke}
+          invokeLocked={invokeLocked}
           onHeightChange={setDockHeight}
         />
       </main>

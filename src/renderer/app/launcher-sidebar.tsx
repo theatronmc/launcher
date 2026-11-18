@@ -4,7 +4,7 @@ import { BrandMark } from "launcher/renderer/components/brand-mark.tsx";
 import { RailItem } from "launcher/renderer/components/rail-item.tsx";
 import { SoundToggle } from "launcher/renderer/components/sound-toggle.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 type ServerSection = "home" | "filesystem";
 
@@ -14,7 +14,7 @@ const RAIL_BUTTON =
 export function LauncherSidebar({
   email,
   busy,
-  invoke,
+  invokeLocked,
   server,
   onBack,
   onSection,
@@ -22,7 +22,7 @@ export function LauncherSidebar({
 }: {
   email: string;
   busy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   /** The local server being managed, or undefined on the fleet page. */
   server: { name: string; section: ServerSection } | undefined;
   onBack: () => void;
@@ -50,7 +50,7 @@ export function LauncherSidebar({
           type="button"
           aria-label="Theatron"
           disabled={busy}
-          onClick={() => void invoke({ kind: "state" })}
+          onClick={() => void invokeLocked({ kind: "state" })}
           className="flex h-[116px] shrink-0 items-center justify-center"
         >
           <BrandMark src={mark} size={40} />
@@ -101,7 +101,9 @@ export function LauncherSidebar({
           aria-label={t("Rail.accountSettings")}
           disabled={busy}
           title={email}
-          onClick={() => void invoke({ kind: "openWebsite", page: "account" })}
+          onClick={() =>
+            void invokeLocked({ kind: "openWebsite", page: "account" })
+          }
           className="relative rounded-full outline-none transition-[box-shadow,transform] duration-[var(--motion-fast)] ease-[var(--ease-out)] hover:scale-105"
         >
           <span className="bg-surface-raised text-muted-foreground relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-semibold uppercase">
@@ -113,7 +115,7 @@ export function LauncherSidebar({
           aria-label={t("Rail.signOut")}
           title={t("Rail.signOut")}
           disabled={busy}
-          onClick={() => void invoke({ kind: "logout" })}
+          onClick={() => void invokeLocked({ kind: "logout" })}
           className={`flex size-13 items-center justify-center rounded-md ${RAIL_BUTTON}`}
         >
           <LogOut className="size-6" />

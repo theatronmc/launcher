@@ -156,7 +156,7 @@ export function useLauncherController() {
     [fetchSnapshot],
   );
 
-  const invoke = useCallback(
+  const invokeLocked = useCallback(
     async (command: LauncherCommand): Promise<LauncherResult | undefined> => {
       if (command.kind === "state") return refresh();
       if (command.kind === "localState" || command.kind === "consoleState")
@@ -194,7 +194,7 @@ export function useLauncherController() {
   );
 
   /** Filesystem and settings requests: outside the foreground busy lock, bound to this session. */
-  const invokeOutOfBand = useCallback(
+  const invokeUnlocked = useCallback(
     async (command: LauncherCommand): Promise<LauncherResult> => {
       const version = generation.current;
       const before = stateRef.current;
@@ -268,8 +268,8 @@ export function useLauncherController() {
     setMessage,
     navigation,
     navigate,
-    invoke,
-    invokeOutOfBand,
+    invokeLocked,
+    invokeUnlocked,
     openLocal,
     cancelSignIn,
   };

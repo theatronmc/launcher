@@ -2,14 +2,14 @@ import { useCallback } from "react";
 import type { LocalServerView } from "launcher/shared/local-servers.ts";
 import { FileExplorer } from "launcher/renderer/features/local-server/components/file-explorer.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Request } from "launcher/renderer/types/launcher.ts";
+import type { InvokeUnlocked } from "launcher/renderer/types/launcher.ts";
 
 export function LocalFilesystemPage({
   local,
-  invoke,
+  invokeUnlocked,
 }: {
   local: LocalServerView;
-  invoke: Request;
+  invokeUnlocked: InvokeUnlocked;
 }) {
   const { t, locale } = useLauncherIntl();
   const runtimeId = local.id;
@@ -19,11 +19,11 @@ export function LocalFilesystemPage({
       kind: "listLocalDirectory" | "openLocalFile" | "revealLocalPath",
       path: string,
     ) => {
-      const result = await invoke({ kind, runtimeId, path });
+      const result = await invokeUnlocked({ kind, runtimeId, path });
       if (!result.ok) throw new Error(result.message);
       return result;
     },
-    [invoke, runtimeId],
+    [invokeUnlocked, runtimeId],
   );
 
   const loadDirectory = useCallback(

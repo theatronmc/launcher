@@ -19,7 +19,7 @@ export function LauncherView({
   message,
   busy,
   oauthPending,
-  invoke,
+  invokeLocked,
   cancelSignIn,
   ...workspace
 }: ReturnType<typeof useLauncherController>) {
@@ -31,7 +31,7 @@ export function LauncherView({
         oauthPending={oauthPending}
         message={feedbackText}
         feedback={feedbackText && <FeedbackAlert text={feedbackText} />}
-        invoke={invoke}
+        invokeLocked={invokeLocked}
         onCancel={cancelSignIn}
       />
     );
@@ -42,7 +42,7 @@ export function LauncherView({
       state={state}
       feedbackText={feedbackText}
       busy={busy}
-      invoke={invoke}
+      invokeLocked={invokeLocked}
     />
   );
 }

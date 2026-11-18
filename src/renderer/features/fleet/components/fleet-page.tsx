@@ -14,13 +14,13 @@ import {
 import { overlayLocalRuntime } from "launcher/renderer/features/fleet/utils/fleet-servers.ts";
 import { fleetStatItems } from "launcher/renderer/features/fleet/utils/fleet-stats.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 export function FleetPage({
   state,
   busy,
   refreshing,
-  invoke,
+  invokeLocked,
   openLocal,
   openCreate,
   footer,
@@ -28,7 +28,7 @@ export function FleetPage({
   state: LauncherState;
   busy: boolean;
   refreshing: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   openLocal: (runtimeId: string) => void;
   openCreate: () => void;
   footer: ReactNode;
@@ -57,7 +57,7 @@ export function FleetPage({
           filters={fleet.filters}
           value={fleet.activeFilter}
           onValueChange={setFilter}
-          onRefresh={() => void invoke({ kind: "state" })}
+          onRefresh={() => void invokeLocked({ kind: "state" })}
           refreshing={refreshing}
         />
       }
@@ -72,7 +72,7 @@ export function FleetPage({
             variant="secondary"
             disabled={busy}
             onClick={() =>
-              void invoke({ kind: "openWebsite", page: "servers" })
+              void invokeLocked({ kind: "openWebsite", page: "servers" })
             }
           >
             {t("Fleet.openTheatron")}
@@ -104,7 +104,11 @@ export function FleetPage({
               disabled={busy}
               onOpen={() => {
                 if (local) openLocal(local.id);
-                else void invoke({ kind: "openServer", serverId: server.id });
+                else
+                  void invokeLocked({
+                    kind: "openServer",
+                    serverId: server.id,
+                  });
               }}
             />
           );
@@ -114,7 +118,7 @@ export function FleetPage({
             label={t("Fleet.newServer")}
             disabled={busy || state.connection !== "connected"}
             onClick={() => {
-              void invoke({ kind: "localOptions" }).then((result) => {
+              void invokeLocked({ kind: "localOptions" }).then((result) => {
                 if (result?.ok) openCreate();
               });
             }}

@@ -17,15 +17,18 @@ import { LocalAddressCard } from "launcher/renderer/features/local-server/compon
 import { LocalConsolePanel } from "launcher/renderer/features/local-server/components/local-console-panel.tsx";
 import { LocalSettingsPanel } from "launcher/renderer/features/local-server/components/local-settings-panel.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke, Request } from "launcher/renderer/types/launcher.ts";
+import type {
+  InvokeLocked,
+  InvokeUnlocked,
+} from "launcher/renderer/types/launcher.ts";
 
 export function LocalServerPage({
   local,
   server,
   lines,
   busy,
-  invoke,
-  request,
+  invokeLocked,
+  invokeUnlocked,
   onLogs,
   sharing,
 }: {
@@ -34,9 +37,9 @@ export function LocalServerPage({
   server: LauncherServer | undefined;
   lines: string[];
   busy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   /** Reads and writes that must not take the foreground busy lock (filesystem, settings). */
-  request: Request;
+  invokeUnlocked: InvokeUnlocked;
   onLogs: () => void;
   /** The panels for letting players in, shown between the stats and the console. */
   sharing: ReactNode;
@@ -66,7 +69,9 @@ export function LocalServerPage({
             <Button
               variant="ghost"
               disabled={busy}
-              onClick={() => void invoke({ kind: "openServer", serverId })}
+              onClick={() =>
+                void invokeLocked({ kind: "openServer", serverId })
+              }
             >
               <ExternalLink aria-hidden />
               {t("LocalServer.openWebPanel")}
@@ -85,7 +90,10 @@ export function LocalServerPage({
                 title={t("LocalServer.start")}
                 disabled={busy}
                 onClick={() =>
-                  void invoke({ kind: "resumeLocal", runtimeId: local.id })
+                  void invokeLocked({
+                    kind: "resumeLocal",
+                    runtimeId: local.id,
+                  })
                 }
               >
                 <Play aria-hidden />
@@ -94,7 +102,10 @@ export function LocalServerPage({
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void invoke({ kind: "resumeLocal", runtimeId: local.id })
+                  void invokeLocked({
+                    kind: "resumeLocal",
+                    runtimeId: local.id,
+                  })
                 }
               >
                 <Download aria-hidden />
@@ -110,7 +121,7 @@ export function LocalServerPage({
               title={t("LocalServer.restart")}
               disabled={busy}
               onClick={() =>
-                void invoke({ kind: "restartLocal", runtimeId: local.id })
+                void invokeLocked({ kind: "restartLocal", runtimeId: local.id })
               }
             >
               <RotateCw aria-hidden />
@@ -125,7 +136,7 @@ export function LocalServerPage({
               title={t("LocalServer.stop")}
               disabled={busy || local.busy}
               onClick={() =>
-                void invoke({ kind: "stopLocal", runtimeId: local.id })
+                void invokeLocked({ kind: "stopLocal", runtimeId: local.id })
               }
             >
               <Power aria-hidden />
@@ -179,14 +190,14 @@ export function LocalServerPage({
           address={address}
           bedrock={!!server?.bedrockSupport}
         />
-        <LocalSettingsPanel local={local} invoke={request} />
+        <LocalSettingsPanel local={local} invokeUnlocked={invokeUnlocked} />
       </StatDashboard>
       {sharing}
       <LocalConsolePanel
         local={local}
         lines={lines}
         busy={busy}
-        invoke={invoke}
+        invokeLocked={invokeLocked}
       />
     </div>
   );

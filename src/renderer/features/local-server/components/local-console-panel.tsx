@@ -3,7 +3,7 @@ import type { LocalServerView } from "launcher/shared/local-servers.ts";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { Input } from "launcher/renderer/components/ui/input.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 /** Pixels from the bottom within which the log keeps following new lines. */
 const FOLLOW_THRESHOLD = 40;
@@ -12,12 +12,12 @@ export function LocalConsolePanel({
   local,
   lines,
   busy,
-  invoke,
+  invokeLocked,
 }: {
   local: LocalServerView;
   lines: string[];
   busy: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
 }) {
   const { t } = useLauncherIntl();
   const [input, setInput] = useState("");
@@ -54,7 +54,7 @@ export function LocalConsolePanel({
         onSubmit={(event) => {
           event.preventDefault();
           if (!input.trim() || busy) return;
-          void invoke({
+          void invokeLocked({
             kind: "sendCommand",
             runtimeId: local.id,
             input,

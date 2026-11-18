@@ -3,7 +3,7 @@ import { ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import wordmark from "launcher/renderer/assets/theatron-wordmark.webp";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 /** What happens after the click, so the browser opening is expected rather than surprising. */
 const STEPS = [
@@ -21,14 +21,14 @@ export function LoginPage({
   oauthPending,
   feedback,
   message,
-  invoke,
+  invokeLocked,
   onCancel,
 }: {
   busy: boolean;
   oauthPending: boolean;
   feedback: ReactNode;
   message: string | null;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
   onCancel: () => void;
 }) {
   const { t } = useLauncherIntl();
@@ -91,7 +91,7 @@ export function LoginPage({
                 size="lg"
                 className="mt-8 w-full gap-2 text-base"
                 disabled={busy}
-                onClick={() => void invoke({ kind: "loginBrowser" })}
+                onClick={() => void invokeLocked({ kind: "loginBrowser" })}
               >
                 {busy ? (
                   <LoaderCircleIcon
@@ -130,7 +130,7 @@ export function LoginPage({
               variant="outline"
               className="mt-6 w-full"
               disabled={busy}
-              onClick={() => void invoke({ kind: "state" })}
+              onClick={() => void invokeLocked({ kind: "state" })}
             >
               {t("Login.retry")}
             </Button>

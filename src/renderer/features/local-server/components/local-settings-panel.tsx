@@ -19,7 +19,7 @@ import { ServerListPreview } from "launcher/renderer/features/local-server/compo
 import { SettingTile } from "launcher/renderer/features/local-server/components/setting-tile.tsx";
 import { errorText } from "launcher/renderer/i18n/notice-error.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Request } from "launcher/renderer/types/launcher.ts";
+import type { InvokeUnlocked } from "launcher/renderer/types/launcher.ts";
 
 /**
  * The `server.properties` keys the web panel never publishes, edited in the file itself: the panel
@@ -27,10 +27,10 @@ import type { Request } from "launcher/renderer/types/launcher.ts";
  */
 export function LocalSettingsPanel({
   local,
-  invoke,
+  invokeUnlocked,
 }: {
   local: LocalServerView;
-  invoke: Request;
+  invokeUnlocked: InvokeUnlocked;
 }) {
   const { t } = useLauncherIntl();
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export function LocalSettingsPanel({
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void invoke({ kind: "localSettings", runtimeId: local.id })
+    void invokeUnlocked({ kind: "localSettings", runtimeId: local.id })
       .then((result) => {
         if (!current) return;
         if (!result.ok || !result.settings)
@@ -61,7 +61,7 @@ export function LocalSettingsPanel({
     return () => {
       current = false;
     };
-  }, [open, local.id, local.running, invoke, t]);
+  }, [open, local.id, local.running, invokeUnlocked, t]);
 
   const dirty =
     !!saved &&
@@ -72,7 +72,7 @@ export function LocalSettingsPanel({
     if (!draft) return;
     setSaving(true);
     try {
-      const result = await invoke({
+      const result = await invokeUnlocked({
         kind: "updateLocalSettings",
         runtimeId: local.id,
         settings: draft,

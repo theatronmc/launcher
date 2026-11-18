@@ -6,7 +6,8 @@ import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { Switch } from "launcher/renderer/components/ui/switch.tsx";
 import { bedrockCardStatus } from "launcher/renderer/features/sharing/utils/bedrock-status.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import { useOptimisticSwitch } from "launcher/renderer/features/sharing/hooks/use-optimistic-switch.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 /**
  * Bedrock Support on a launcher-managed server: the engine's server setting, the same one the web
@@ -17,7 +18,7 @@ export function BedrockPanel({
   server,
   canEdit,
   offline,
-  invoke,
+  invokeLocked,
 }: {
   local: LocalServerView;
   /** The engine's server behind this local one; absent before the first installation completes. */
@@ -26,21 +27,18 @@ export function BedrockPanel({
   canEdit: boolean;
   /** Theatron unreachable: the fleet may be missing or stale. */
   offline: boolean;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
 }) {
   const { t } = useLauncherIntl();
-  // The switch shows what was asked for until the engine's value catches up.
-  const [pending, setPending] = useState<boolean | null>(null);
   const [changed, setChanged] = useState(false);
   const saved = server?.bedrockSupport ?? false;
-  if (pending !== null && pending === saved) setPending(null);
-  const checked = pending ?? saved;
+  const { checked, waiting, setPending } = useOptimisticSwitch(saved);
   const status = server ? bedrockCardStatus(server, local.running, t) : null;
 
   async function toggle(enabled: boolean) {
     if (!server) return;
     setPending(enabled);
-    const result = await invoke({
+    const result = await invokeLocked({
       kind: "setBedrockSupport",
       serverId: server.id,
       enabled,
@@ -80,7 +78,7 @@ export function BedrockPanel({
           size="lg"
           aria-label={t("Bedrock.title")}
           checked={checked}
-          disabled={!!reason || pending !== null}
+          disabled={!!reason || waiting}
           onCheckedChange={(enabled) => void toggle(enabled)}
         />
       </div>
@@ -100,7 +98,7 @@ export function BedrockPanel({
             variant="secondary"
             onClick={() => {
               setChanged(false);
-              void invoke({ kind: "restartLocal", runtimeId: local.id });
+              void invokeLocked({ kind: "restartLocal", runtimeId: local.id });
             }}
           >
             {t("Bedrock.restartButton")}

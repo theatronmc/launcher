@@ -11,18 +11,18 @@ import {
   RamField,
 } from "launcher/renderer/features/local-server/components/ram-field.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Invoke } from "launcher/renderer/types/launcher.ts";
+import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 export function LocalCreateDialog({
   options,
   commandBusy,
   close,
-  invoke,
+  invokeLocked,
 }: {
   options: LocalOptions;
   commandBusy: boolean;
   close: () => void;
-  invoke: Invoke;
+  invokeLocked: InvokeLocked;
 }) {
   const { t, rich } = useLauncherIntl();
   // One id per dialog, so a retried submit cannot create a second server.
@@ -58,7 +58,7 @@ export function LocalCreateDialog({
     }
     setBusy(true);
     setError(null);
-    const result = await invoke({
+    const result = await invokeLocked({
       kind: "createLocal",
       input: {
         requestId,
@@ -164,7 +164,7 @@ export function LocalCreateDialog({
                   className="text-primary hover:underline disabled:opacity-50"
                   disabled={blocked}
                   onClick={() =>
-                    void invoke({ kind: "openWebsite", page: "eula" })
+                    void invokeLocked({ kind: "openWebsite", page: "eula" })
                   }
                 >
                   {chunks}
@@ -196,7 +196,7 @@ export function LocalCreateDialog({
             size="sm"
             disabled={blocked}
             onClick={() =>
-              void invoke({ kind: "openWebsite", page: "servers" })
+              void invokeLocked({ kind: "openWebsite", page: "servers" })
             }
           >
             {t("CreateDialog.linkExisting")}

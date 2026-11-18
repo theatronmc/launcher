@@ -9,7 +9,8 @@ import { Switch } from "launcher/renderer/components/ui/switch.tsx";
 import { AddressRow } from "launcher/renderer/features/sharing/components/address-row.tsx";
 import { errorText } from "launcher/renderer/i18n/notice-error.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
-import type { Request } from "launcher/renderer/types/launcher.ts";
+import { useOptimisticSwitch } from "launcher/renderer/features/sharing/hooks/use-optimistic-switch.ts";
+import type { InvokeUnlocked } from "launcher/renderer/types/launcher.ts";
 
 const STOPPED: Record<SharingStopReason, MessageKey> = {
   taken_over: "Sharing.stopped.taken_over",
@@ -34,17 +35,16 @@ function statusKey(local: LocalServerView): MessageKey | null {
 /** The Online Sharing switch and the server's Public Address. */
 export function OnlineSharingPanel({
   local,
-  invoke,
+  invokeUnlocked,
 }: {
   local: LocalServerView;
-  invoke: Request;
+  invokeUnlocked: InvokeUnlocked;
 }) {
   const { t } = useLauncherIntl();
-  // The switch shows what was asked for until the server's state catches up.
-  const [pending, setPending] = useState<boolean | null>(null);
+  const { checked, waiting, setPending } = useOptimisticSwitch(
+    local.onlineSharing,
+  );
   const [error, setError] = useState<string | null>(null);
-  if (pending !== null && pending === local.onlineSharing) setPending(null);
-  const checked = pending ?? local.onlineSharing;
   const address =
     local.sharing.kind === "active" ? local.sharing.address : null;
   const bedrock =
@@ -61,7 +61,7 @@ export function OnlineSharingPanel({
     setPending(enabled);
     setError(null);
     try {
-      const result = await invoke({
+      const result = await invokeUnlocked({
         kind: "setOnlineSharing",
         runtimeId: local.id,
         enabled,
@@ -92,7 +92,7 @@ export function OnlineSharingPanel({
           size="lg"
           aria-label={t("Sharing.title")}
           checked={checked}
-          disabled={!local.serverId || pending !== null}
+          disabled={!local.serverId || waiting}
           onCheckedChange={(enabled) => void toggle(enabled)}
         />
       </div>
