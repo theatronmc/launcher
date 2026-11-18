@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "instance-discovery.v1",
+  "instanceId": "3f2b8c1e-7a4d-4e59-9b0a-5d6c1f8e2a47",
+  "panelOrigin": "https://panel.example.org",
+  "apiOrigin": "https://api.example.org",
+  "launcherProtocol": { "current": 1, "minimum": 1 },
+  "plugin": {
+    "targets": [
+      { "minecraftVersion": "1.21.10", "pluginVersion": "0.4.3" },
+      { "minecraftVersion": "26.3", "pluginVersion": "0.4.3" }
+    ]
+  },
+  "trust": {
+    "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111"
+  },
+  "capabilities": { "onlineSharing": { "relayEndpoint": "relay.example.org:7443" } }
+}

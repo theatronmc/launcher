@@ -1,0 +1,253 @@
+{
+  "format": "th1_ + unpadded base64url(root fingerprint 32 bytes || enrollment token secret 32 bytes || engine origin ASCII); token = theatron_enroll_ + base64url(secret)",
+  "valid": [
+    {
+      "engineUrl": "https://engine.theatronmc.com",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t"
+    },
+    {
+      "engineUrl": "http://localhost:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9sb2NhbGhvc3Q6MzAwMA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9sb2NhbGhvc3Q6MzAwMA"
+    },
+    {
+      "engineUrl": "http://127.0.0.1:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xMjcuMC4wLjE6MzAwMA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xMjcuMC4wLjE6MzAwMA"
+    },
+    {
+      "engineUrl": "https://theatron.minecraft-network.example.org:8443",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vdGhlYXRyb24ubWluZWNyYWZ0LW5ldHdvcmsuZXhhbXBsZS5vcmc6ODQ0Mw",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vdGhlYXRyb24ubWluZWNyYWZ0LW5ldHdvcmsuZXhhbXBsZS5vcmc6ODQ0Mw"
+    },
+    {
+      "engineUrl": "http://192.168.1.10:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xOTIuMTY4LjEuMTA6MzAwMA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xOTIuMTY4LjEuMTA6MzAwMA"
+    },
+    {
+      "engineUrl": "http://10.0.0.5:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xMC4wLjAuNTozMDAw",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly8xMC4wLjAuNTozMDAw"
+    },
+    {
+      "engineUrl": "http://[fd00::1]:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bZmQwMDo6MV06MzAwMA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bZmQwMDo6MV06MzAwMA"
+    },
+    {
+      "engineUrl": "http://theatron:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly90aGVhdHJvbjozMDAw",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly90aGVhdHJvbjozMDAw"
+    },
+    {
+      "engineUrl": "http://minecraft.local:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9taW5lY3JhZnQubG9jYWw6MzAwMA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9taW5lY3JhZnQubG9jYWw6MzAwMA"
+    },
+    {
+      "engineUrl": "https://[2001:db8::1]",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vWzIwMDE6ZGI4OjoxXQ",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vWzIwMDE6ZGI4OjoxXQ"
+    },
+    {
+      "engineUrl": "https://xn--bcher-kva.example",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8veG4tLWJjaGVyLWt2YS5leGFtcGxl",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8veG4tLWJjaGVyLWt2YS5leGFtcGxl"
+    },
+    {
+      "engineUrl": "http://8.8.8.8:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly84LjguOC44OjMwMDA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly84LjguOC44OjMwMDA"
+    },
+    {
+      "engineUrl": "http://[2001:db8::1]:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bMjAwMTpkYjg6OjFdOjMwMDA",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bMjAwMTpkYjg6OjFdOjMwMDA"
+    },
+    {
+      "engineUrl": "http://engine.example:3000",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9lbmdpbmUuZXhhbXBsZTozMDAw",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9lbmdpbmUuZXhhbXBsZTozMDAw"
+    },
+    {
+      "engineUrl": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example",
+      "token": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY",
+      "rootFingerprint": "44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111",
+      "code": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS5iYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiLmV4YW1wbGU",
+      "command": "/theatron link th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS5iYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiLmV4YW1wbGU"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "no arguments",
+      "arguments": ""
+    },
+    {
+      "name": "legacy one-piece token",
+      "arguments": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY"
+    },
+    {
+      "name": "two-piece token and fingerprint",
+      "arguments": "theatron_enroll_CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYY 44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111"
+    },
+    {
+      "name": "code followed by another argument",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t 44481b05cc3c68aa3bb8fd4eac9061fcff803cda73f59e0e6d4940f8919e9111"
+    },
+    {
+      "name": "newer format version",
+      "arguments": "th2_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t"
+    },
+    {
+      "name": "upper-case prefix",
+      "arguments": "TH1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t"
+    },
+    {
+      "name": "prefix only",
+      "arguments": "th1_"
+    },
+    {
+      "name": "padded base64",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGU="
+    },
+    {
+      "name": "standard base64 alphabet",
+      "arguments": "th1_+EgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLnRoZWF0cm9ubWMuY29t"
+    },
+    {
+      "name": "non-canonical trailing bits",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGV"
+    },
+    {
+      "name": "no engine URL",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhg"
+    },
+    {
+      "name": "truncated token",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRE"
+    },
+    {
+      "name": "ftp scheme",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmZ0cDovL2VuZ2luZS5leGFtcGxl",
+      "engineUrl": "ftp://engine.example"
+    },
+    {
+      "name": "no scheme",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmVuZ2luZS5leGFtcGxl",
+      "engineUrl": "engine.example"
+    },
+    {
+      "name": "path",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGUvYXBp",
+      "engineUrl": "https://engine.example/api"
+    },
+    {
+      "name": "trailing slash",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGUv",
+      "engineUrl": "https://engine.example/"
+    },
+    {
+      "name": "query",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGU_eD0x",
+      "engineUrl": "https://engine.example?x=1"
+    },
+    {
+      "name": "fragment",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGUjeA",
+      "engineUrl": "https://engine.example#x"
+    },
+    {
+      "name": "credentials",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vdXNlcjpwYXNzQGVuZ2luZS5leGFtcGxl",
+      "engineUrl": "https://user:pass@engine.example"
+    },
+    {
+      "name": "upper-case host",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vRW5naW5lLmV4YW1wbGU",
+      "engineUrl": "https://Engine.example"
+    },
+    {
+      "name": "default port written out",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGU6NDQz",
+      "engineUrl": "https://engine.example:443"
+    },
+    {
+      "name": "port out of range",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGU6OTk5OTk",
+      "engineUrl": "https://engine.example:99999"
+    },
+    {
+      "name": "space in host",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lIC5leGFtcGxl"
+    },
+    {
+      "name": "trailing dot",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGUu",
+      "engineUrl": "https://engine.example."
+    },
+    {
+      "name": "underscore in host",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lX3guZXhhbXBsZQ",
+      "engineUrl": "https://engine_x.example"
+    },
+    {
+      "name": "port 0",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4YW1wbGU6MA",
+      "engineUrl": "https://engine.example:0"
+    },
+    {
+      "name": "IPv4-mapped IPv6 literal",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bOjpmZmZmOjE5Mi4xNjguMS4xXTozMDAw",
+      "engineUrl": "http://[::ffff:192.168.1.1]:3000"
+    },
+    {
+      "name": "IPv6 zone id",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9bZmU4MDo6MSUyNWV0aDBdOjMwMDA",
+      "engineUrl": "http://[fe80::1%25eth0]:3000"
+    },
+    {
+      "name": "IPv6 literal without brackets",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHA6Ly9mZDAwOjox",
+      "engineUrl": "http://fd00::1"
+    },
+    {
+      "name": "non-ASCII byte",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vZW5naW5lLmV4w6RtcGxl"
+    },
+    {
+      "name": "engine URL over 100 characters",
+      "arguments": "th1_REgbBcw8aKo7uP1OrJBh_P-APNpz9Z4ObUlA-JGekRELMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhmh0dHBzOi8vYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYS5iYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYi5leGFtcGxl",
+      "engineUrl": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example"
+    }
+  ]
+}
