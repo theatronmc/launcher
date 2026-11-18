@@ -190,7 +190,24 @@
     "unavailable": "Launcher non disponibile. Chiudi e riapri l’applicazione.",
     "unreachable": "Theatron non raggiungibile. I dati mostrati potrebbero non essere aggiornati."
   },
+  "LocalGroups": {
+    "chooseInstance": "Scegli un’istanza",
+    "earlierNote": "Ognuno compare sotto l’istanza su cui è stato creato quando aggiungi quell’istanza. Fino ad allora funzionano solo arresto, console, file e impostazioni.",
+    "earlierTitle": "Server da una versione precedente del launcher",
+    "elsewhere": "{count, plural, one {# server appartiene} other {# server appartengono}} ad altre istanze. Cambia istanza per {count, plural, one {gestirlo} other {gestirli}}.",
+    "localOnlyTitle": "Server locali",
+    "manage": "Gestisci",
+    "noInstance": "Nessuna istanza collegata. Arresto, console, file e impostazioni funzionano qui.",
+    "onThisComputer": "{count, plural, one {# server locale} other {# server locali}} su questo computer",
+    "running": "{count, plural, one {# è in esecuzione.} other {# sono in esecuzione.}} Arresto, console e file funzionano anche senza accesso.",
+    "signIn": "Accedi",
+    "signedOut": "Non hai effettuato l’accesso a {origin}. Arresto, console, file e impostazioni funzionano qui; per avviare, collegare e condividere serve l’accesso.",
+    "thisInstance": "Su {label}",
+    "withoutSignIn": "Arresto, console e file funzionano anche senza accesso."
+  },
   "LocalServer": {
+    "earlierNote": "Da una versione precedente del launcher. Aggiungi l’istanza su cui è stato creato per avviarlo, collegarlo o condividerlo.",
+    "localOnlyNote": "Solo azioni locali: accedi all’istanza di questo server per avviarlo, collegarlo o condividerlo.",
     "managedOnThisPc": "Gestito su questo PC",
     "openLog": "Apri log",
     "openWebPanel": "Apri Web Panel",

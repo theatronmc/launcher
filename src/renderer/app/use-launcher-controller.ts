@@ -89,11 +89,17 @@ export function useLauncherController() {
     [],
   );
 
+  /** A server page closes once its server is no longer listed, signed in or not. */
   const commit = useCallback(
     (next: LauncherState) => {
       stateRef.current = next;
       setState(next);
-      if (!next.user) navigate({ page: "fleet" });
+      const route = navigationRef.current;
+      if (
+        route.page === "server" &&
+        !next.localServers.some((local) => local.id === route.runtimeId)
+      )
+        navigate({ page: "fleet" });
     },
     [navigate],
   );
@@ -255,7 +261,8 @@ export function useLauncherController() {
         void refresh();
     }, CLOUD_REFRESH_MS);
     const localTimer = setInterval(() => {
-      if (stateRef.current.user) void refresh(true);
+      const current = stateRef.current;
+      if (current.user || current.localServers.length > 0) void refresh(true);
     }, LOCAL_REFRESH_MS);
     return () => {
       mounted.current = false;

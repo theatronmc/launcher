@@ -24,6 +24,7 @@ export function LoginPage({
   busy,
   oauthPending,
   feedback,
+  notice,
   message,
   invokeLocked,
   onCancel,
@@ -34,6 +35,8 @@ export function LoginPage({
   busy: boolean;
   oauthPending: boolean;
   feedback: ReactNode;
+  /** This computer's servers, reachable without signing in. */
+  notice?: ReactNode;
   message: string | null;
   invokeLocked: InvokeLocked;
   onCancel: () => void;
@@ -76,6 +79,7 @@ export function LoginPage({
           )}
 
           {feedback && <div className="mt-6">{feedback}</div>}
+          {notice && <div className="mt-6">{notice}</div>}
 
           {oauthPending ? (
             <div role="status" className="mt-8 rounded-[28px] bg-surface p-6">

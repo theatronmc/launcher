@@ -18,6 +18,7 @@ export function ConnectInstancePage({
   state,
   busy,
   feedback,
+  notice,
   invokeLocked,
   onBack,
   onConnected,
@@ -28,6 +29,8 @@ export function ConnectInstancePage({
   >;
   busy: boolean;
   feedback: ReactNode;
+  /** This computer's servers, reachable without an instance. */
+  notice?: ReactNode;
   invokeLocked: InvokeLocked;
   /** Back to the active instance, when there is one to go back to. */
   onBack?: () => void;
@@ -101,6 +104,7 @@ export function ConnectInstancePage({
             </p>
           )}
           {feedback && <div className="mt-6">{feedback}</div>}
+          {notice && <div className="mt-6">{notice}</div>}
 
           <form
             className="mt-8 space-y-3"

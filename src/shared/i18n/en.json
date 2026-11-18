@@ -190,7 +190,24 @@
     "unavailable": "Launcher unavailable. Close and reopen the application.",
     "unreachable": "Theatron can’t be reached. The data shown may be out of date."
   },
+  "LocalGroups": {
+    "chooseInstance": "Choose an instance",
+    "earlierNote": "Each one appears under the instance it was created on once you add that instance. Until then only Stop, console, files and settings work.",
+    "earlierTitle": "Servers from an earlier launcher",
+    "elsewhere": "{count, plural, one {# server belongs} other {# servers belong}} to other instances. Switch instance to manage {count, plural, one {it} other {them}}.",
+    "localOnlyTitle": "Local servers",
+    "manage": "Manage",
+    "noInstance": "No instance is connected. Stop, console, files and settings work here.",
+    "onThisComputer": "{count, plural, one {# local server} other {# local servers}} on this computer",
+    "running": "{count, plural, one {# is running.} other {# are running.}} Stop, console and files work without signing in.",
+    "signIn": "Sign in",
+    "signedOut": "You’re signed out of {origin}. Stop, console, files and settings work here; starting, linking and sharing need you to sign in.",
+    "thisInstance": "On {label}",
+    "withoutSignIn": "Stop, console and files work without signing in."
+  },
   "LocalServer": {
+    "earlierNote": "From an earlier launcher. Add the instance it was created on to start, link or share it.",
+    "localOnlyNote": "Local actions only: sign in to this server’s instance to start, link or share it.",
     "managedOnThisPc": "Managed on this PC",
     "openLog": "Open log",
     "openWebPanel": "Open Web Panel",
