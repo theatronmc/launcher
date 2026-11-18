@@ -379,6 +379,22 @@ describe("Stop always works", () => {
   });
 });
 
+describe("switching holds server starts", () => {
+  test("no server starts while starts are held, so none can turn busy mid-switch", async () => {
+    await seed([a]);
+    const bound = await server("Regno", a);
+    await host();
+    local.holdStarts(true);
+    expect(() => {
+      local.resume(bound);
+    }).toThrow();
+    expect(local.inUse(bound)).toBe(false);
+    local.holdStarts(false);
+    local.resume(bound);
+    expect(local.inUse(bound)).toBe(true);
+  });
+});
+
 describe("servers from an earlier launcher", () => {
   test("are not restarted: the refusal comes before anything stops", async () => {
     await seed([a], []);

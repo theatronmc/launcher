@@ -75,6 +75,7 @@ function localServers(busy = false, names: string[] = []) {
     requestControl: () => undefined,
     accountChanged: () => state.onLeave?.(),
     busy: () => state.busy,
+    holdStarts: () => undefined,
     bindInstances: (saved, activeProfileId) => {
       if (state.busy && active !== undefined && activeProfileId !== active)
         return Promise.reject(

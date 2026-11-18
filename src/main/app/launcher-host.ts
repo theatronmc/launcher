@@ -374,8 +374,9 @@ export class LauncherHost {
     next: string | null,
     change: () => Promise<void>,
   ): Promise<void> {
-    await this.leave();
+    this.local?.holdStarts(true);
     try {
+      await this.leave();
       await this.syncLocal(next);
       await change();
     } catch (error) {
@@ -385,6 +386,8 @@ export class LauncherHost {
         });
       });
       throw error;
+    } finally {
+      this.local?.holdStarts(false);
     }
   }
 

@@ -61,4 +61,6 @@ export interface LocalServersPort {
     saved: readonly ActiveInstance[],
     activeProfileId: string | null,
   ): Promise<void>;
+  /** While held, no server starts, so none can become busy between the switch check and the switch. */
+  holdStarts(held: boolean): void;
 }

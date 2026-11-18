@@ -99,6 +99,7 @@ export class LocalServers {
   private readonly runtimes = new Map<string, LocalRuntime>();
   private readonly ports = new PortAllocator();
   private closing = false;
+  private startsHeld = false;
   private unreadableJournals = false;
   private saved: readonly ActiveInstance[] = [];
   private active: ActiveInstance | null = null;
@@ -625,6 +626,7 @@ export class LocalServers {
   resume(id: string) {
     const runtime = this.find(id);
     this.ownInstance(runtime);
+    if (this.startsHeld) throw new AuthoredError("Main.errors.accountChanging");
     if (this.closing || runtime.operation || runtime.stopping) return;
     runtime.abort = new AbortController();
     runtime.message = null;
@@ -712,6 +714,10 @@ export class LocalServers {
       runtime.stopping = undefined;
     });
     return runtime.stopping;
+  }
+
+  holdStarts(held: boolean) {
+    this.startsHeld = held;
   }
 
   async restart(id: string) {
