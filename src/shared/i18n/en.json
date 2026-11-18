@@ -101,6 +101,21 @@
     "openTheatron": "Open Theatron"
   },
   "Instance": {
+    "connect": {
+      "addressLabel": "Instance address",
+      "addressPlaceholder": "theatron.example.org",
+      "back": "Back",
+      "body": "Enter the address of the Theatron panel you use. The launcher checks it before anything is saved or signed in to.",
+      "check": "Check address",
+      "checking": "Checking…",
+      "continue": "Connect to this instance",
+      "eyebrow": "INSTANCE",
+      "headline": "One launcher, your instance.",
+      "saved": "Saved instances",
+      "subline": "Connect to the Theatron panel you use. Each instance keeps its own sign-in.",
+      "title": "Connect to a Theatron instance"
+    },
+    "destination": "You sign in at {origin}",
     "problem": {
       "credentialsInAddress": "Addresses with a user name or password aren’t accepted. Enter only the host name or URL.",
       "foreignLinkCode": "This link code belongs to another instance, not {origin}. Copy it from the panel of this instance.",
@@ -124,6 +139,40 @@
       "unsupportedSchema": "{origin} describes itself in a format this launcher doesn’t know. Update the launcher.",
       "unsupportedScheme": "Only https:// addresses can be used. Check the start of the address.",
       "untrustedInstance": "{origin} has no trust root yet, so a link code can’t be checked against it. Ask its administrator to finish setup."
+    },
+    "profile": {
+      "offline": "Can’t reach {origin} right now. The launcher keeps your sign-in and tries again.",
+      "otherInstance": "{origin} now serves a different Theatron instance. Nothing is sent to it: check the address, or remove this instance and connect again.",
+      "unreadable": "The saved instances couldn’t be read and were set aside. Connect to your instance again."
+    },
+    "status": {
+      "blocked": "Blocked",
+      "offline": "Offline",
+      "problem": "Unavailable",
+      "ready": "Ready"
+    },
+    "summary": {
+      "api": "API",
+      "instanceId": "Instance ID",
+      "panel": "Panel",
+      "pluginTargets": "Verified plugin releases",
+      "sharing": "Online Sharing",
+      "sharingNotOffered": "Not offered",
+      "sharingOffered": "Offered",
+      "title": "Destination"
+    },
+    "switch": "Switch instance",
+    "switcher": {
+      "active": "Active",
+      "add": "Add instance",
+      "close": "Close",
+      "confirmRemove": "Remove and sign out",
+      "description": "The launcher works with one instance at a time. Each keeps its own sign-in.",
+      "open": "Instance {label}",
+      "remove": "Remove {label}",
+      "retry": "Check again",
+      "title": "Theatron instances",
+      "use": "Use"
     }
   },
   "Language": {
@@ -212,9 +261,11 @@
       "generic": "The operation failed. Check your connection and that Theatron is reachable, then try again.",
       "invalidRequest": "Invalid request.",
       "noAccess": "You no longer have access to this workspace or server.",
+      "noInstance": "Connect to a Theatron instance first.",
       "refused": "The Theatron instance refused this request.",
       "roleCannotChange": "Your role doesn’t allow changing this setting.",
       "sessionExpired": "Your session expired or the credentials are invalid. Sign in again.",
+      "stopServersToSwitch": "Stop your local servers before switching instance.",
       "tooManyAttempts": "Too many attempts. Wait before trying again.",
       "worded": "{message}"
     },
@@ -245,6 +296,7 @@
       "prepTimeout": "Preparation didn’t finish in time. Try again: the server and its files are kept.",
       "ramAssigned": "RAM already assigned to other local servers. Stop them or lower the RAM.",
       "saveFailed": "Couldn’t save the local state. Files kept; check disk space and permissions before trying again.",
+      "sharingNotOffered": "This instance doesn’t offer Online Sharing.",
       "someUnloadable": "Some local servers can’t be loaded. Their files are kept.",
       "stopIncomplete": "The stop didn’t finish. The launcher is still in control of the process; try again.",
       "stopToEditSettings": "Stop the server to change its settings.",
@@ -397,6 +449,7 @@
     "copied": "Copied",
     "copy": "Copy",
     "copyAria": "Copy {label}",
+    "notOffered": "This instance doesn’t offer Online Sharing.",
     "publicAddress": "Public address",
     "publicAddressBedrock": "Bedrock public address",
     "reconnecting": "Connection lost, retrying…",

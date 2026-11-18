@@ -101,6 +101,21 @@
     "openTheatron": "Apri Theatron"
   },
   "Instance": {
+    "connect": {
+      "addressLabel": "Indirizzo dell’istanza",
+      "addressPlaceholder": "theatron.example.org",
+      "back": "Indietro",
+      "body": "Inserisci l’indirizzo del pannello Theatron che usi. Il launcher lo verifica prima di salvare qualcosa o di farti accedere.",
+      "check": "Verifica indirizzo",
+      "checking": "Verifica in corso…",
+      "continue": "Collegati a questa istanza",
+      "eyebrow": "ISTANZA",
+      "headline": "Un launcher, la tua istanza.",
+      "saved": "Istanze salvate",
+      "subline": "Collegati al pannello Theatron che usi. Ogni istanza mantiene il proprio accesso.",
+      "title": "Collegati a un’istanza Theatron"
+    },
+    "destination": "Accedi su {origin}",
     "problem": {
       "credentialsInAddress": "Gli indirizzi con nome utente o password non sono accettati. Inserisci solo il nome host o l’URL.",
       "foreignLinkCode": "Questo codice di collegamento appartiene a un’altra istanza, non a {origin}. Copialo dal pannello di questa istanza.",
@@ -124,6 +139,40 @@
       "unsupportedSchema": "{origin} si descrive in un formato che questo launcher non conosce. Aggiorna il launcher.",
       "unsupportedScheme": "Si possono usare solo indirizzi https://. Controlla l’inizio dell’indirizzo.",
       "untrustedInstance": "{origin} non ha ancora una radice di fiducia, quindi il codice di collegamento non si può verificare. Chiedi al suo amministratore di completare la configurazione."
+    },
+    "profile": {
+      "offline": "Al momento {origin} non è raggiungibile. Il launcher mantiene il tuo accesso e riprova.",
+      "otherInstance": "{origin} ora serve un’altra istanza Theatron. Non le viene inviato nulla: controlla l’indirizzo, oppure rimuovi questa istanza e collegati di nuovo.",
+      "unreadable": "Non è stato possibile leggere le istanze salvate, che sono state messe da parte. Collegati di nuovo alla tua istanza."
+    },
+    "status": {
+      "blocked": "Bloccata",
+      "offline": "Offline",
+      "problem": "Non disponibile",
+      "ready": "Pronta"
+    },
+    "summary": {
+      "api": "API",
+      "instanceId": "ID istanza",
+      "panel": "Pannello",
+      "pluginTargets": "Versioni del plugin verificate",
+      "sharing": "Condivisione online",
+      "sharingNotOffered": "Non offerta",
+      "sharingOffered": "Offerta",
+      "title": "Destinazione"
+    },
+    "switch": "Cambia istanza",
+    "switcher": {
+      "active": "Attiva",
+      "add": "Aggiungi istanza",
+      "close": "Chiudi",
+      "confirmRemove": "Rimuovi ed esci",
+      "description": "Il launcher lavora con un’istanza alla volta. Ognuna mantiene il proprio accesso.",
+      "open": "Istanza {label}",
+      "remove": "Rimuovi {label}",
+      "retry": "Verifica di nuovo",
+      "title": "Istanze Theatron",
+      "use": "Usa"
     }
   },
   "Language": {
@@ -212,9 +261,11 @@
       "generic": "Operazione non riuscita. Verifica connessione e disponibilità di Theatron, poi riprova.",
       "invalidRequest": "Richiesta non valida.",
       "noAccess": "Non hai più accesso a questo workspace o server.",
+      "noInstance": "Prima collegati a un’istanza Theatron.",
       "refused": "L’istanza Theatron ha rifiutato la richiesta.",
       "roleCannotChange": "Il tuo ruolo non permette di cambiare questa impostazione.",
       "sessionExpired": "Sessione scaduta o credenziali non valide. Accedi di nuovo.",
+      "stopServersToSwitch": "Ferma i tuoi server locali prima di cambiare istanza.",
       "tooManyAttempts": "Troppi tentativi. Attendi prima di riprovare.",
       "worded": "{message}"
     },
@@ -245,6 +296,7 @@
       "prepTimeout": "Preparazione non completata in tempo. Riprova: server e file sono conservati.",
       "ramAssigned": "RAM già assegnata ad altri server locali. Arrestali o riduci la RAM.",
       "saveFailed": "Impossibile salvare lo stato locale. File conservati; verifica spazio e permessi prima di riprovare.",
+      "sharingNotOffered": "Questa istanza non offre la Condivisione online.",
       "someUnloadable": "Alcuni server locali non possono essere caricati. I file sono conservati.",
       "stopIncomplete": "Arresto non completato. Il processo resta sotto controllo del launcher; riprova.",
       "stopToEditSettings": "Arresta il server per modificare le impostazioni.",
@@ -397,6 +449,7 @@
     "copied": "Copiato",
     "copy": "Copia",
     "copyAria": "Copia {label}",
+    "notOffered": "Questa istanza non offre la Condivisione online.",
     "publicAddress": "Indirizzo pubblico",
     "publicAddressBedrock": "Indirizzo pubblico Bedrock",
     "reconnecting": "Connessione persa, riprovo…",
