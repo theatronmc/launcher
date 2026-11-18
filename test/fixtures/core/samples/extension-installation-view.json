@@ -1,0 +1,8 @@
+{
+  "desired": { "generation": 3, "extensions": [] },
+  "runtime": {
+    "state": "ready",
+    "report": { "protocol": 1, "state": "ready", "reason": "none", "loaded": [], "modules": [] },
+    "observedAt": "2026-11-18T08:00:00.000Z"
+  }
+}

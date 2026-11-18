@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "id": "3f2b8a4e-9c1d-4e7a-8b6f-2d5c9e1a7b30",
+      "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Survival",
+      "minecraftVersion": "1.21.4",
+      "declaredMinecraftVersion": "1.21.4",
+      "type": "PRIVATE",
+      "active": true,
+      "createdAt": "2026-10-03T10:00:00.000Z",
+      "updatedAt": "2026-10-04T10:00:00.000Z",
+      "bedrockSupport": true
+    },
+    {
+      "id": "b7e4c2a9-5f13-4d8e-a6c0-91f2e3d4c5b6",
+      "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Creative",
+      "minecraftVersion": null,
+      "declaredMinecraftVersion": null,
+      "type": "PRIVATE",
+      "active": true,
+      "createdAt": "2026-10-05T10:00:00.000Z",
+      "updatedAt": "2026-10-05T10:00:00.000Z",
+      "bedrockSupport": false
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}
