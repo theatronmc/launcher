@@ -17,6 +17,7 @@ import { validPort } from "launcher/main/paper/paper-args.ts";
 import { isWorkerErrorCode } from "launcher/main/paper/worker-errors.ts";
 import {
   workerInput,
+  type PaperStart,
   type WorkerChild,
   type WorkerHost,
 } from "launcher/main/paper/worker-host.ts";
@@ -26,13 +27,6 @@ export interface PaperProcessSnapshot {
   running: boolean;
   paperReady: boolean;
   error: string | null;
-}
-export interface PaperStart {
-  java: string;
-  directory: string;
-  ramMb: number;
-  /** The port Bedrock players use: the front door's, over UDP. */
-  bedrockPort: number;
 }
 const INSTALL_STATES = new Set([
   "idle",
@@ -261,10 +255,6 @@ export class PaperProcess {
       this.lastError = error;
       this.events.emit("closed");
     };
-    child.onSpawnError((error) => {
-      log.error("paper", "Could not spawn the supervisor", { runtime, error });
-      close(t("Main.paper.runtimeStartFailed"));
-    });
     child.onExit((code, signal) => {
       // Exit code and signal tell an OOM kill, a crash and a clean stop apart.
       const clean = this.expectedStop && code === 0 && !signal;

@@ -1,3 +1,12 @@
+/** The supervisor's first message: the Paper process to run. */
+export interface PaperStart {
+  java: string;
+  directory: string;
+  ramMb: number;
+  /** The port Bedrock players use: the front door's, over UDP. */
+  bedrockPort: number;
+}
+
 /** A console line for the running server; main validates it as a single command first. */
 export interface WorkerInput {
   kind: "input";
@@ -23,13 +32,12 @@ export interface WorkerChild {
   readonly stderr: NodeJS.ReadableStream;
   pid(): number | undefined;
   /** Throws when the supervisor can no longer receive. */
-  send(message: unknown): void;
+  send(message: PaperStart | WorkerInput): void;
   onMessage(listener: (message: unknown) => void): void;
   /** Once, after the process ended and its output was read to the end. */
   onExit(
     listener: (code: number | null, signal: NodeJS.Signals | null) => void,
   ): void;
-  onSpawnError(listener: (error: Error) => void): void;
 }
 
 /** Starts Paper supervisors; main/app chooses the process kind. */

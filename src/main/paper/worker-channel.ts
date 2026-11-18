@@ -1,10 +1,12 @@
-/** The supervisor's link to main: Electron's parent port in a utility process, Node IPC otherwise. */
+/**
+ * The supervisor's link to main: Electron's parent port in a utility process, Node IPC otherwise.
+ * Either way the supervisor ends with its parent, as Electron ends a utility process; Java's
+ * console relay then stops Paper.
+ */
 export interface WorkerChannel {
-  connected(): boolean;
   /** Settles once the message is handed over, or at once when there is nobody to receive it. */
   send(message: unknown): Promise<void>;
   onMessage(listener: (message: unknown) => void): void;
-  onDisconnect(listener: () => void): void;
 }
 
 interface ParentPortLike {
@@ -18,12 +20,12 @@ export interface WorkerProcessLike {
   send?: (message: unknown, callback: (error: Error | null) => void) => boolean;
   on(event: "message", listener: (message: unknown) => void): unknown;
   on(event: "disconnect", listener: () => void): unknown;
+  exit(code: number): never;
 }
 
 function parentPortChannel(port: ParentPortLike): WorkerChannel {
   return {
-    // Electron ends a utility process together with its parent, so the port never outlives it.
-    connected: () => true,
+    // The post is written to the pipe synchronously; one more turn lets a caller exit after it.
     send: (message) => {
       port.postMessage(message);
       return new Promise((resolve) => setImmediate(resolve));
@@ -33,7 +35,6 @@ function parentPortChannel(port: ParentPortLike): WorkerChannel {
         listener(event.data);
       });
     },
-    onDisconnect: () => undefined,
   };
 }
 
@@ -41,8 +42,8 @@ function ipcChannel(
   host: WorkerProcessLike,
   send: NonNullable<WorkerProcessLike["send"]>,
 ): WorkerChannel {
+  host.on("disconnect", () => host.exit(1));
   return {
-    connected: () => host.connected === true,
     send: (message) =>
       new Promise((resolve) => {
         if (host.connected !== true) {
@@ -55,9 +56,6 @@ function ipcChannel(
       }),
     onMessage: (listener) => {
       host.on("message", listener);
-    },
-    onDisconnect: (listener) => {
-      host.on("disconnect", listener);
     },
   };
 }

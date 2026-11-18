@@ -49,7 +49,6 @@ function child(utility: UtilityProcess): WorkerChild {
         setTimeout(settle, OUTPUT_GRACE_MS);
       });
     },
-    onSpawnError: () => undefined,
   };
 }
 
