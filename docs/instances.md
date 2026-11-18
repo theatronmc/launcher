@@ -122,3 +122,5 @@ The backup is written once per server, never replaced and never deleted. **Rolli
 ## Development setup
 
 A development build offers `http://localhost:5173` (the core's dev panel) as the default instance. A development engine started with `INSTANCE_TRUST_DEV_EPHEMERAL=true` has a root generated in memory and its discovery document publishes `trust: null`. The launcher refuses link codes from an instance that publishes no root, so servers cannot be linked to it. To link local servers to a development engine, create real instance trust files with `theatron trust init` and set the `INSTANCE_TRUST_*` variables, as described in the development section of the [core repository](https://github.com/theatronmc/theatron)'s README.
+
+An instance whose API origin is HTTP on loopback is treated as a development instance: it may list no verified plugin target, and for a Minecraft version without a verified build the launcher offers the newest locally staged (`local-unverified`) build from its catalog. Any other instance offers only the verified builds its discovery document lists.
