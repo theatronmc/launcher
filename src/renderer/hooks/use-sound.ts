@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { SoundName } from "launcher/renderer/lib/sound-engine.ts";
+import type { SoundName } from "launcher/renderer/utils/sound-engine.ts";
 
 export interface SoundContextValue {
   enabled: boolean;

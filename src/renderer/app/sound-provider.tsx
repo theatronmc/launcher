@@ -9,7 +9,7 @@ import { SoundContext } from "launcher/renderer/hooks/use-sound.ts";
 import {
   SoundEngine,
   type SoundName,
-} from "launcher/renderer/lib/sound-engine.ts";
+} from "launcher/renderer/utils/sound-engine.ts";
 
 const STORAGE_KEY = "theatron.sound";
 

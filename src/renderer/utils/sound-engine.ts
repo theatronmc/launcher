@@ -19,7 +19,7 @@ const MAX_DURATION_MS = 200;
 const MASTER_GAIN = 0.5;
 const SAMPLE_RATE = 44100;
 
-interface Partial_ {
+interface Tone {
   freq: number;
   type: OscillatorType;
   /** Seconds from the clip start. */
@@ -33,7 +33,7 @@ interface SoundSpec {
   /** Never 0: a zero attack is audible as a tick. */
   attackMs: number;
   gain: number;
-  partials: Partial_[];
+  partials: Tone[];
 }
 
 /** Rising intervals mean success, falling ones mean failure or loss. */

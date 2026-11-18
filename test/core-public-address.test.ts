@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readCoreFixture } from "launcher-test/fixtures/core-fixtures.ts";
 import { CORE_PROTOCOL_VERSION } from "launcher/shared/core/snapshot.ts";
 import {
   DatagramReader,
@@ -14,14 +14,8 @@ interface Vectors {
   addresses: { serverId: string; address: string }[];
 }
 
-const vectors = JSON.parse(
-  readFileSync(
-    new URL(
-      `../../../test/fixtures/core/${CORE_PROTOCOL_VERSION}/public-address-v1.json`,
-      import.meta.url,
-    ),
-    "utf8",
-  ),
+const vectors = readCoreFixture(
+  `${CORE_PROTOCOL_VERSION}/public-address-v1.json`,
 ) as Vectors;
 
 describe("public address derivation", () => {

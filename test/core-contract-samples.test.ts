@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readCoreFixture } from "launcher-test/fixtures/core-fixtures.ts";
 import {
   isAuthUser,
   isSession,
@@ -13,12 +13,7 @@ import { isServerLinkList } from "launcher/shared/core/server-links.ts";
 import { isServerSummary } from "launcher/shared/core/servers.ts";
 
 function sample(name: string): unknown {
-  return JSON.parse(
-    readFileSync(
-      new URL(`../../../test/fixtures/core/samples/${name}`, import.meta.url),
-      "utf8",
-    ),
-  );
+  return readCoreFixture(`samples/${name}`);
 }
 
 function without(value: unknown, field: string): unknown {

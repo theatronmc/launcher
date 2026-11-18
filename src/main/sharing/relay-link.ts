@@ -17,7 +17,7 @@ import type {
 } from "launcher/shared/local-servers.ts";
 import { bridgeBedrock } from "launcher/main/sharing/bedrock-bridge.ts";
 import type { FrontDoor } from "launcher/main/sharing/front-door.ts";
-import { SharingRefused } from "launcher/main/platform/sharing-refused.ts";
+import { SharingRefused } from "launcher/shared/sharing-refused.ts";
 import { errorCode, log } from "launcher/main/platform/logger.ts";
 
 export interface RelayEndpoint {

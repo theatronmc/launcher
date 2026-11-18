@@ -17,7 +17,7 @@ import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { setMainLanguage, t } from "launcher/main/platform/language.ts";
 import { log } from "launcher/main/platform/logger.ts";
-import { SharingRefused } from "launcher/main/platform/sharing-refused.ts";
+import { SharingRefused } from "launcher/shared/sharing-refused.ts";
 import { AccountSession } from "launcher/main/account/account-session.ts";
 import {
   ApiError,

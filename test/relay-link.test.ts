@@ -9,7 +9,7 @@ import {
   openFrontDoor,
   type FrontDoor,
 } from "launcher/main/sharing/front-door.ts";
-import { SharingRefused } from "launcher/main/platform/sharing-refused.ts";
+import { SharingRefused } from "launcher/shared/sharing-refused.ts";
 import { RelayLink } from "launcher/main/sharing/relay-link.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { fakeRelay } from "launcher-test/fixtures/fake-relay.ts";
