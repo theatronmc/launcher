@@ -225,6 +225,10 @@ try {
         saved = null;
         return Promise.resolve();
       },
+      setAside: () => {
+        saved = null;
+        return Promise.resolve();
+      },
     },
     parseCommand,
     openExternal: () => Promise.resolve(),

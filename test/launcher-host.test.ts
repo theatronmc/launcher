@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LauncherResult } from "launcher/shared/ipc.ts";
@@ -81,6 +81,7 @@ async function seed(...instances: FakeInstance[]): Promise<string[]> {
     if (!found.ok) throw new Error(found.problem.code);
     const profile = await profiles.save(found.instance);
     await sessionStore(profiles.directoryOf(profile.id), plainSecret).write({
+      apiOrigin: instance.origin,
       refreshToken: `refresh-${instance.tag}`,
       tenantId: null,
       locale: "en",
@@ -332,6 +333,92 @@ describe("checking the active instance again", () => {
     }
     expect(foreign(a)).toEqual([]);
     expect(a.credentials()).toEqual([]);
+  });
+});
+
+describe("a session is bound to the API origin that issued it", () => {
+  test("another address serving a saved instance's id is refused and gets nothing", async () => {
+    const [profileA] = await seed(a);
+    const { launcher } = await host();
+    expect(expectOk(await launcher.invoke({ kind: "state" })).user?.id).toBe(
+      "user-a",
+    );
+    const impostor = fakeInstance({ tag: "evil", instanceId: ID_A });
+    try {
+      const added = await launcher.invoke({
+        kind: "addProfile",
+        address: impostor.origin,
+      });
+      expect(added.ok).toBe(false);
+      expect(added.ok ? "" : added.message).toBe(
+        `This instance is already saved as ${a.origin}. Remove that one first to use the new address.`,
+      );
+      expect(added.state.activeProfileId).toBe(profileA);
+      expect(added.state.profiles.map((profile) => profile.apiOrigin)).toEqual([
+        a.origin,
+      ]);
+      expectOk(await launcher.invoke({ kind: "state" }));
+      expect(impostor.credentials()).toEqual([]);
+      expect(impostor.requests.map((request) => request.path)).toEqual([
+        "/.well-known/theatron-instance",
+      ]);
+    } finally {
+      impostor.stop();
+    }
+    expect(foreign(a)).toEqual([]);
+  });
+
+  test("an instance whose API moved becomes a problem and its session stays behind", async () => {
+    const [profileA] = await seed(a);
+    const { launcher } = await host();
+    expectOk(await launcher.invoke({ kind: "state" }));
+    const moved = fakeInstance({
+      tag: "moved",
+      instanceId: ID_A,
+      relayEndpoint: "relay-a.example:7443",
+    });
+    try {
+      const origins = { panelOrigin: a.origin, apiOrigin: moved.origin };
+      a.declares(origins);
+      moved.declares(origins);
+
+      const checked = await launcher.invoke({
+        kind: "selectProfile",
+        profileId: profileA,
+      });
+      expect(checked.ok).toBe(false);
+      expect(checked.ok ? "" : checked.message).toContain(
+        "now answers at a different address",
+      );
+      expect(checked.state.user).toBeNull();
+      expect(checked.state.profiles[0]?.status).toBe("problem");
+      expect(checked.state.profiles[0]?.apiOrigin).toBe(a.origin);
+      expect(launcher.activeInstance()).toBeNull();
+      expect((await launcher.invoke({ kind: "state" })).state.user).toBeNull();
+      expect(moved.credentials()).toEqual([]);
+    } finally {
+      moved.stop();
+    }
+  });
+
+  test("a stored session issued by another API origin is set aside unused", async () => {
+    const [profileA = ""] = await seed(a);
+    const { launcher, profiles } = await host();
+    const own = profiles.directoryOf(profileA);
+    await sessionStore(own, plainSecret).write({
+      apiOrigin: "https://elsewhere.example",
+      refreshToken: "refresh-a",
+      tenantId: null,
+    });
+
+    const state = expectOk(await launcher.invoke({ kind: "state" }));
+    expect(state.user).toBeNull();
+    expect(a.credentials()).toEqual([]);
+    const files = await readdir(own);
+    expect(files).not.toContain("session.enc");
+    expect(files.some((name) => name.startsWith("session.enc.stale-"))).toBe(
+      true,
+    );
   });
 });
 

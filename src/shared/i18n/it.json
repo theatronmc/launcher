@@ -141,8 +141,10 @@
       "untrustedInstance": "{origin} non ha ancora una radice di fiducia, quindi il codice di collegamento non si può verificare. Chiedi al suo amministratore di completare la configurazione."
     },
     "profile": {
+      "addressChanged": "L’istanza su {origin} ora risponde a un indirizzo diverso. Il tuo accesso non viene inviato lì: rimuovi questa istanza, aggiungila di nuovo e accedi.",
       "offline": "Al momento {origin} non è raggiungibile. Il launcher mantiene il tuo accesso e riprova.",
       "otherInstance": "{origin} ora serve un’altra istanza Theatron. Non le viene inviato nulla: controlla l’indirizzo, oppure rimuovi questa istanza e collegati di nuovo.",
+      "savedElsewhere": "Questa istanza è già salvata come {origin}. Rimuovi prima quella per usare il nuovo indirizzo.",
       "unreadable": "Non è stato possibile leggere le istanze salvate, che sono state messe da parte. Collegati di nuovo alla tua istanza."
     },
     "status": {

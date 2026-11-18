@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdir, rename, rm } from "node:fs/promises";
+import { access, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   InstanceProfileStatus,
   InstanceProfileView,
 } from "launcher/shared/ipc.ts";
+import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { t } from "launcher/main/platform/language.ts";
 import { log } from "launcher/main/platform/logger.ts";
 import {
@@ -34,6 +35,8 @@ export interface LegacySession {
   defaultInstance: string | null;
   /** The API origin the earlier build was compiled for. */
   apiOrigin: string | null;
+  /** Moves the session into a profile's `directory`, bound to `apiOrigin`. */
+  moveTo: (directory: string, apiOrigin: string) => Promise<void>;
 }
 
 export interface InstanceProfilesOptions {
@@ -47,7 +50,8 @@ export interface InstanceProfilesOptions {
 type Check =
   | { status: "ready" }
   | { status: "offline" | "blocked"; origin: string }
-  | { status: "problem"; problem: DiscoveryProblem };
+  | { status: "problem"; problem: DiscoveryProblem }
+  | { status: "problem"; moved: true; origin: string };
 
 /** Unreachable for now, as opposed to refused: the profile keeps its document and its session. */
 export function isOffline(problem: DiscoveryProblem): boolean {
@@ -56,6 +60,13 @@ export function isOffline(problem: DiscoveryProblem): boolean {
     problem.code === "timeout" ||
     (problem.code === "http-error" && problem.status >= 500)
   );
+}
+
+function sameOrigins(
+  a: Pick<InstanceProfile, "panelOrigin" | "apiOrigin">,
+  b: Pick<InstanceProfile, "panelOrigin" | "apiOrigin">,
+): boolean {
+  return a.panelOrigin === b.panelOrigin && a.apiOrigin === b.apiOrigin;
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -148,7 +159,9 @@ export class InstanceProfiles {
       case "blocked":
         return t("Instance.profile.otherInstance", { origin: check.origin });
       case "problem":
-        return discoveryProblemMessage(check.problem);
+        return "moved" in check
+          ? t("Instance.profile.addressChanged", { origin: check.origin })
+          : discoveryProblemMessage(check.problem);
     }
   }
 
@@ -170,14 +183,19 @@ export class InstanceProfiles {
   }
 
   /**
-   * Saves a discovered instance. An instance already saved keeps its profile, and with it its
-   * session; only its document is brought up to date.
+   * Saves a discovered instance. An instance already saved at the same origins keeps its profile,
+   * and with it its session; only its document is brought up to date. One saved at other origins
+   * is refused: its session is bound to the API origin that issued it.
    */
   async save(instance: DiscoveredInstance): Promise<InstanceProfile> {
     const { discoveredAt, ...discovery } = instance;
     const existing = this.file.profiles.find(
       (profile) => profile.instanceId === discovery.instanceId,
     );
+    if (existing && !sameOrigins(existing, discovery))
+      throw new AuthoredError("Instance.profile.savedElsewhere", {
+        origin: existing.panelOrigin,
+      });
     const profile: InstanceProfile = {
       id: existing?.id ?? randomUUID(),
       instanceId: discovery.instanceId,
@@ -228,18 +246,25 @@ export class InstanceProfiles {
   }
 
   /**
-   * Discovers the profile's panel again. The same instance updates the saved document; another
-   * instance at that address blocks the profile, which is never rebound on its own.
+   * Discovers the profile's panel again. The same instance at the same origins updates the saved
+   * document; at other origins it is a problem, and another instance at that address blocks the
+   * profile. A profile is never rebound on its own.
    */
   async recheck(id: string): Promise<InstanceProfileStatus> {
     const profile = this.get(id);
     if (!profile) throw new Error("Unknown profile");
     const found = await this.discoverAddress(profile.panelOrigin);
     let check: Check;
-    if (found.ok && found.instance.instanceId === profile.instanceId) {
+    if (
+      found.ok &&
+      found.instance.instanceId === profile.instanceId &&
+      sameOrigins(profile, found.instance)
+    ) {
       await this.save(found.instance);
       check = { status: "ready" };
-    } else if (found.ok)
+    } else if (found.ok && found.instance.instanceId === profile.instanceId)
+      check = { status: "problem", moved: true, origin: profile.panelOrigin };
+    else if (found.ok)
       check = { status: "blocked", origin: profile.panelOrigin };
     else if (isOffline(found.problem))
       check = { status: "offline", origin: profile.panelOrigin };
@@ -249,16 +274,18 @@ export class InstanceProfiles {
         profile: id,
         status: check.status,
         problem: found.ok ? undefined : found.problem.code,
+        moved: "moved" in check || undefined,
       });
     this.checks.set(id, { ...check, at: this.now().getTime() });
     return check.status;
   }
 
   /**
-   * Moves an earlier launcher's `session.enc` into the profile of the instance it belonged to:
-   * only when this build's default instance is that instance, proven by the API origin the earlier
-   * build was compiled for. Anything else leaves the file where it is, so signing in again is the
-   * worst case. An unreachable instance is tried again at the next start.
+   * Moves an earlier launcher's `session.enc` into the profile of the instance it belonged to,
+   * bound to that profile's API origin: only when this build's default instance is that instance,
+   * proven by the API origin the earlier build was compiled for. Anything else leaves the file
+   * where it is, so signing in again is the worst case. An unreachable instance is tried again at
+   * the next start.
    */
   private async migrateLegacySession(): Promise<void> {
     const legacy = this.legacy;
@@ -285,12 +312,21 @@ export class InstanceProfiles {
     }
     if (found.instance.apiOrigin !== legacy.apiOrigin)
       return keep("api-origin-changed");
+    const saved = this.file.profiles.find(
+      (profile) => profile.instanceId === found.instance.instanceId,
+    );
+    if (saved && !sameOrigins(saved, found.instance))
+      return keep("saved-elsewhere");
     const profile = await this.save(found.instance);
     const directory = this.directoryOf(profile.id);
-    const target = join(directory, PROFILE_SESSION_FILE);
-    if (await exists(target)) return keep("profile-signed-in");
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    await rename(legacy.file, target);
+    if (await exists(join(directory, PROFILE_SESSION_FILE)))
+      return keep("profile-signed-in");
+    try {
+      await legacy.moveTo(directory, profile.apiOrigin);
+    } catch (error) {
+      log.warn("instance", "Earlier session could not be moved", { error });
+      return keep("unreadable");
+    }
     this.file = {
       ...this.file,
       legacySession: "moved",

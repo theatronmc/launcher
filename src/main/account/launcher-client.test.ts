@@ -71,6 +71,7 @@ describe("the launcher client's language", () => {
 
   function client(system: string[]) {
     let saved: SavedSession | null = {
+      apiOrigin: "http://localhost:3000",
       refreshToken: "refresh",
       tenantId: null,
     };
@@ -86,6 +87,10 @@ describe("the launcher client's language", () => {
           return Promise.resolve();
         },
         clear: () => {
+          saved = null;
+          return Promise.resolve();
+        },
+        setAside: () => {
           saved = null;
           return Promise.resolve();
         },

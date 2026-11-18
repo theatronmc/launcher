@@ -3,14 +3,20 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  moveLegacySession,
+  sessionStore,
+} from "launcher/main/account/session-store.ts";
 import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
 import {
   fakeInstance,
+  plainSecret,
   type FakeInstance,
 } from "launcher-test/fixtures/fake-instance.ts";
 
 const INSTANCE_ID = "2c8b3d74-5e6f-4a7b-8c9d-2e3f4a5b6c7d";
-const SESSION = "encrypted session bytes";
+/** What an earlier launcher stored: no API origin, it only ever knew one. */
+const SESSION = JSON.stringify({ refreshToken: "refresh-old", tenantId: null });
 
 let directory: string;
 let legacyFile: string;
@@ -33,7 +39,16 @@ async function start(legacy: {
 }): Promise<InstanceProfiles> {
   const profiles = new InstanceProfiles({
     directory,
-    legacySession: { file: legacyFile, ...legacy },
+    legacySession: {
+      file: legacyFile,
+      ...legacy,
+      moveTo: (target, apiOrigin) =>
+        moveLegacySession(
+          plainSecret(legacyFile),
+          sessionStore(target, plainSecret),
+          apiOrigin,
+        ),
+    },
   });
   await profiles.load();
   return profiles;
@@ -48,15 +63,23 @@ async function marker(): Promise<unknown> {
 }
 
 describe("an earlier launcher's session", () => {
-  test("moves into the default instance's profile when the API origin matches", async () => {
+  test("moves into the default instance's profile when the API origin matches, bound to it", async () => {
     const profiles = await start({
       defaultInstance: instance.origin,
       apiOrigin: instance.origin,
     });
     const active = profiles.active;
     expect(active?.instanceId).toBe(INSTANCE_ID);
-    const moved = join(profiles.directoryOf(active?.id ?? ""), "session.enc");
-    expect(await readFile(moved, "utf8")).toBe(SESSION);
+    expect(active?.apiOrigin).toBe(instance.origin);
+    const moved = await sessionStore(
+      profiles.directoryOf(active?.id ?? ""),
+      plainSecret,
+    ).read();
+    expect(moved).toEqual({
+      apiOrigin: instance.origin,
+      refreshToken: "refresh-old",
+      tenantId: null,
+    });
     expect(existsSync(legacyFile)).toBe(false);
     expect(await marker()).toBe("moved");
     // Nothing but discovery: the session itself is never sent anywhere by the move.

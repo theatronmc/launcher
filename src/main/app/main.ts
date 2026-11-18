@@ -15,7 +15,10 @@ import { IPC_CHANNEL, SYSTEM_LANGUAGES_CHANNEL } from "launcher/shared/ipc.ts";
 import { LauncherClient } from "launcher/main/account/launcher-client.ts";
 import { LauncherHost } from "launcher/main/account/launcher-host.ts";
 import { NativeOAuth } from "launcher/main/account/native-oauth.ts";
-import { sessionStore } from "launcher/main/account/session-store.ts";
+import {
+  moveLegacySession,
+  sessionStore,
+} from "launcher/main/account/session-store.ts";
 import { parseCommand } from "launcher/main/app/command.ts";
 import { loadLauncherConfig } from "launcher/main/app/launcher-config.ts";
 import { buildMenus } from "launcher/main/app/menus.ts";
@@ -99,12 +102,19 @@ function start(): void {
         defaultInstance: config.defaultInstance,
         freeDiskMb: await freeDiskMb(userData).catch(() => null),
       });
+      const legacySessionFile = join(userData, "session.enc");
       const profiles = new InstanceProfiles({
         directory: userData,
         legacySession: {
-          file: join(userData, "session.enc"),
+          file: legacySessionFile,
           defaultInstance: config.defaultInstance,
           apiOrigin: config.legacyApiOrigin,
+          moveTo: (directory, apiOrigin) =>
+            moveLegacySession(
+              secretFile(legacySessionFile),
+              sessionStore(directory, secretFile),
+              apiOrigin,
+            ),
         },
       });
       const openExternal = (url: string) => shell.openExternal(url);

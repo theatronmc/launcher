@@ -25,7 +25,7 @@ export type ApiRequest = <T>(
  */
 export class ApiTransport {
   tokens: Session | null = null;
-  private readonly origin: string;
+  readonly origin: string;
   private readonly closed = new AbortController();
 
   /** `refresh` renews `tokens` after a 401 so the request can be repeated once. */
@@ -45,7 +45,6 @@ export class ApiTransport {
     this.closed.abort();
   }
 
-  /** The request URL, refused unless it stays on this transport's origin. */
   private url(path: string): string {
     const url = new URL(path, this.origin);
     if (!path.startsWith("/") || url.origin !== this.origin)

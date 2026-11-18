@@ -16,6 +16,7 @@ import {
   fakeInstance,
   type FakeInstance,
 } from "launcher-test/fixtures/fake-instance.ts";
+import { rejection } from "launcher-test/fixtures/rejection.ts";
 
 const ID_A = "0a6f1b52-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 const ID_B = "1b7a2c63-4d5e-4f6a-9b0c-1d2e3f4a5b6c";
@@ -90,6 +91,18 @@ describe("the profile store", () => {
     expect(
       existsSync(join(profiles.directoryOf(first.id), "session.enc")),
     ).toBe(true);
+  });
+
+  test("refuses the same instance at another address and keeps the saved one", async () => {
+    const a = serve("a");
+    const impostor = serve("impostor");
+    const profiles = await loaded();
+    const profile = await saved(profiles, a.origin);
+    expect(await rejection(saved(profiles, impostor.origin))).toBe(
+      `This instance is already saved as ${a.origin}. Remove that one first to use the new address.`,
+    );
+    expect(profiles.get(profile.id)).toEqual(profile);
+    expect((await loaded()).get(profile.id)).toEqual(profile);
   });
 
   test.each([
@@ -177,6 +190,26 @@ describe("checking a saved profile again", () => {
     expect(profiles.get(profile.id)?.instanceId).toBe(ID_A);
     expect(profiles.message(profile.id)).toContain(a.origin);
     expect((await loaded()).get(profile.id)?.instanceId).toBe(ID_A);
+  });
+
+  test("the same instance at other origins is a problem and keeps its saved origins", async () => {
+    const a = serve("a");
+    const api = fakeInstance({
+      tag: "api",
+      instanceId: ID_A,
+      relayEndpoint: "relay-a.example:7443",
+    });
+    instances.push(api);
+    const profiles = await loaded();
+    const profile = await saved(profiles, a.origin);
+    const origins = { panelOrigin: a.origin, apiOrigin: api.origin };
+    a.declares(origins);
+    api.declares(origins);
+    expect(await profiles.recheck(profile.id)).toBe("problem");
+    expect(profiles.get(profile.id)).toEqual(profile);
+    expect(profiles.message(profile.id)).toContain(
+      "now answers at a different address",
+    );
   });
 
   test("an unreachable instance is offline and keeps its last document", async () => {

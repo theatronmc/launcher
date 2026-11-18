@@ -141,8 +141,10 @@
       "untrustedInstance": "{origin} has no trust root yet, so a link code can’t be checked against it. Ask its administrator to finish setup."
     },
     "profile": {
+      "addressChanged": "The instance at {origin} now answers at a different address. Your sign-in isn’t sent there: remove this instance, add it again, and sign in.",
       "offline": "Can’t reach {origin} right now. The launcher keeps your sign-in and tries again.",
       "otherInstance": "{origin} now serves a different Theatron instance. Nothing is sent to it: check the address, or remove this instance and connect again.",
+      "savedElsewhere": "This instance is already saved as {origin}. Remove that one first to use the new address.",
       "unreadable": "The saved instances couldn’t be read and were set aside. Connect to your instance again."
     },
     "status": {

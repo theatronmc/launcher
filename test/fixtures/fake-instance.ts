@@ -28,6 +28,7 @@ export function fakeInstance(
   const requests: SeenRequest[] = [];
   const held = new Map<string, Promise<void>>();
   let instanceId = options.instanceId;
+  let declared: { panelOrigin: string; apiOrigin: string } | null = null;
   let server: ReturnType<typeof Bun.serve> | null = null;
   let port = 0;
 
@@ -37,8 +38,8 @@ export function fakeInstance(
   const document = (origin: string): InstanceDiscovery => ({
     schemaVersion: "instance-discovery.v1",
     instanceId,
-    panelOrigin: origin,
-    apiOrigin: origin,
+    panelOrigin: declared?.panelOrigin ?? origin,
+    apiOrigin: declared?.apiOrigin ?? origin,
     launcherProtocol: { current: LAUNCHER_PROTOCOL, minimum: LAUNCHER_PROTOCOL },
     plugin: { targets: [{ minecraftVersion: "1.21.10", pluginVersion: "0.4.3" }] },
     trust: null,
@@ -112,6 +113,10 @@ export function fakeInstance(
     /** Answers the same address as another instance from now on. */
     becomes(id: string) {
       instanceId = id;
+    },
+    /** Declares these origins in its document from now on, instead of its own. */
+    declares(origins: { panelOrigin: string; apiOrigin: string }) {
+      declared = origins;
     },
     /** Holds every request to `path` until the returned function is called. */
     hold(path: string): () => void {
