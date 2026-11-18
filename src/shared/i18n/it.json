@@ -186,7 +186,6 @@
       "generic": "Operazione non riuscita. Verifica connessione e disponibilità di Theatron, poi riprova.",
       "invalidRequest": "Richiesta non valida.",
       "noAccess": "Non hai più accesso a questo workspace o server.",
-      "planLimit": "Limite server del piano raggiunto.",
       "roleCannotChange": "Il tuo ruolo non permette di cambiare questa impostazione.",
       "sessionExpired": "Sessione scaduta o credenziali non valide. Accedi di nuovo.",
       "tooManyAttempts": "Troppi tentativi. Attendi prima di riprovare.",
