@@ -2,16 +2,25 @@
 
 Theatron Launcher is a desktop application for creating and managing local Minecraft servers, then connecting them to a Theatron panel. It uses Electron and runs alongside the local Paper server.
 
-> **Availability:** The source is in this repository. There are no published installers yet, and signing, notarization and store distribution are not available. The main process is in place; the renderer is still being moved in from the previous codebase, so the app does not run from a checkout yet.
+> **Availability:** The launcher builds and runs from a checkout (`bun install`, `bun run dev`). There are no published installers yet, and installers built from source are neither signed nor notarized. App-store distribution is not available.
 
 ## What the launcher does
 
 - Download compatible Java, Paper, and Theatron plugin artifacts.
 - Create and supervise local servers, with console and local file access.
-- Select Apeyron Cloud or a self-hosted Theatron instance at runtime, sign in through the system browser, and link each local server to its owning instance.
-- Keep credentials and server bindings separate between instances.
+- Sign in to one Theatron instance through the system browser and link each local server to it. The instance is fixed when the launcher is built, from the environment variables listed under Development.
+- Turn on Online Sharing and Bedrock support for a server when the instance offers them.
 
-The launcher talks to a selected [Theatron engine and panel](https://github.com/theatronmc/theatron) for sign-in, server enrollment, and visual authoring. Its local server files and processes stay on the user's computer. Online Sharing, when available for the selected instance, uses the optional [Theatron Relay](https://github.com/theatronmc/relay).
+The launcher talks to that [Theatron engine and panel](https://github.com/theatronmc/theatron) for sign-in, server enrollment, and visual authoring. Its local server files and processes stay on the user's computer. Online Sharing uses the optional [Theatron Relay](https://github.com/theatronmc/relay).
+
+### Supported platforms
+
+| Platform    | Build                                    | Requires                    |
+| ----------- | ---------------------------------------- | --------------------------- |
+| macOS       | universal DMG, unsigned (`package:mac`)  | macOS 13 (Ventura) or later |
+| Windows x64 | NSIS installer, unsigned (`package:win`) | Windows 10 or later         |
+
+The minimums are Electron 44's own. There is no Linux build.
 
 For the product, visit [theatronmc.com](https://theatronmc.com).
 
@@ -37,7 +46,7 @@ The build reads the instance endpoints from the environment and defaults to loca
 
 Origins must be HTTPS, or HTTP on loopback.
 
-`bun run package:mac` and `bun run package:win` build unsigned installers into `release/`.
+A `--release` build, which `package:mac` and `package:win` run first, fails when any of the three is unset, so an installer never ships pointing at localhost. `bun run package:mac` and `bun run package:win` write the unsigned installers into `release/`.
 
 ### Core contract
 
