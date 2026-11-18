@@ -43,7 +43,7 @@ The launcher has no instance compiled in. The API origin, the panel origin and t
 | `LAUNCHER_DEFAULT_INSTANCE`  | `http://localhost:5173` | none              |
 | `LAUNCHER_LEGACY_API_ORIGIN` | `http://localhost:3000` | none              |
 
-`LAUNCHER_DEFAULT_INSTANCE` is a panel address, written into `dist/main/config.json` as `defaultInstance`. Without one, the first run asks for an address. `LAUNCHER_LEGACY_API_ORIGIN` is the API origin that earlier launchers, built for one instance, were compiled with; it is kept in `config.json` as `legacyApiOrigin` for one release, so their saved session can move to the right instance (see below). Addresses must be HTTPS, or HTTP on loopback.
+`LAUNCHER_DEFAULT_INSTANCE` is a panel address, written into `dist/main/config.json` as `defaultInstance`. Without one, the first run asks for an address. `LAUNCHER_LEGACY_API_ORIGIN` is the API origin that earlier launchers, built for one instance, were compiled with; it is kept in `config.json` as `legacyApiOrigin`, so their saved session and their local servers can move to the right instance (see below). Addresses must be HTTPS, or HTTP on loopback.
 
 An unpackaged launcher also reads `LAUNCHER_DEFAULT_INSTANCE` when it starts, and `LAUNCHER_RELAY_CA`, a PEM file trusted for the relay's certificate. Packaged builds ignore both.
 
@@ -88,17 +88,70 @@ An instance is saved once. Adding it again at the same panel and API addresses s
 | blocked | a different instance answers at the panel address                                             | nothing is sent to it; the profile has no client   |
 | problem | any other refusal, including the same instance now declaring a different panel or API address | nothing is sent to it; the profile has no client   |
 
-A profile is never moved to another address on its own. **When an instance changes address**, its profile becomes a problem: remove it, add the instance at its new address, and sign in again.
+A profile is never moved to another address on its own. **When an instance changes address**, its profile becomes a problem: remove it, add the instance at its new address, and sign in again. Local servers created on it keep its old API address, so the profile cannot be removed while they exist; move them as [described below](#local-servers-and-their-instance).
 
-**Local servers and the instance's status.** Servers are created, linked and shared through the active instance, so creating one needs a ready instance. While the instance is offline, servers keep running and Stop, Restart, the console, settings and files keep working on the last verified account. While it is blocked or a problem, the launcher holds no account for it: its servers are not listed and cannot be controlled until the instance is ready again. Quitting the launcher still stops them.
+**Local servers and the instance's status.** Each local server belongs to the instance that admitted it (see [Local servers and their instance](#local-servers-and-their-instance)) and is listed only under that instance's profile. What a server can do depends on whether an account answers for its instance:
 
-**Switching instance** ends a pending browser sign-in and cancels the requests in flight before the next instance's client is built. It is refused while a local server is running, being prepared or stopping; stop the servers first.
+| Active profile               | Listed                                            | Stop, console, settings, files, open folder | Start, Restart, create, link, Online Sharing, Bedrock, web panel |
+| ---------------------------- | ------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| ready, signed in             | servers of the workspaces the account administers | yes                                         | yes                                                              |
+| offline, signed in           | the same, from the last verified account          | yes                                         | Start and Restart yes; create, link and sharing wait             |
+| ready or offline, signed out | every server of the instance                      | yes                                         | no: sign in                                                      |
+| blocked or problem           | every server of the instance                      | yes                                         | no: nothing is sent to the instance                              |
 
-**Signing out and removing an instance.** Signing out ends the session on the instance and deletes it here; the instance stays saved. Removing an instance (also refused while its local servers run) first checks it again: if it still serves that profile at its saved addresses, the launcher asks its API to end the session, waiting at most 3 seconds and ignoring any failure. Then the profile's directory is deleted, which signs out on this computer either way. A blocked, offline or otherwise refused instance is removed here only, and its session ends when it expires on the instance.
+Restart stops the server in every case; starting it again needs the account. The sign-in and instance screens show how many servers are on this computer and open them in a local-only view. Quitting the launcher stops every server.
+
+**Switching instance** ends a pending browser sign-in and cancels the requests in flight before the next instance's client is built. It is refused while a server of the active instance is running, being prepared or stopping; Stop always works, so stop them first. Nothing of a server moves with the switch: another instance's servers are not listed (the launcher shows how many there are), and their tenant and server ids, enrollment, plugin engine address and relay stay with their own instance.
+
+**Signing out and removing an instance.** Signing out ends the session on the instance and deletes it here; the instance stays saved, and its servers stay listed for local control. Removing an instance is refused while local servers belong to it: the message names them. Their files stay where they are; to remove the instance, stop them and delete their folders first (open a server's folder from its Filesystem page), or keep the instance. Removing an instance first checks it again: if it still serves that profile at its saved addresses, the launcher asks its API to end the session, waiting at most 3 seconds and ignoring any failure. Then the profile's directory is deleted, which signs out on this computer either way. A blocked, offline or otherwise refused instance is removed here only, and its session ends when it expires on the instance.
 
 **Upgrading an earlier launcher.** Earlier launchers kept one `session.enc` at the top of the data directory, for the instance they were built for. At the first start of this version, if the build has a default instance and its discovery document declares the same API origin as `legacyApiOrigin`, the session is moved into that instance's profile, bound to that API origin, and the profile becomes active; the earlier file is removed once the profile's copy is written. If there is no default instance, the API origins differ, the instance is already saved at other addresses, that profile already has a session, or the file cannot be read, the file stays where it is and the user signs in again; the launcher logs which case applied and does not look again. If the instance cannot be reached, nothing changes and the move is tried at the next start. A file left in place is never deleted.
 
 Going back to an earlier version after the move finds no `session.enc` at the top of the data directory, so it asks to sign in again. The moved session stays in the profile for when the newer version runs again.
+
+### Local servers and their instance
+
+Each server lives in `local-servers/<id>/` in the data directory, and its record is `launcher.json` there. Version 2 of that record names the instance that admitted the server, from that instance's saved discovery document, beside its workspace (`tenantId`) and server id:
+
+```json
+{
+  "v": 2,
+  "id": "<creation request UUID, also the folder name>",
+  "instance": {
+    "instanceId": "<the instance's UUID>",
+    "apiOrigin": "https://api.theatron.example.org",
+    "panelOrigin": "https://theatron.example.org",
+    "rootFingerprint": "<64 hex characters, or null>"
+  },
+  "bound": "admitted",
+  "tenantId": "<workspace UUID>",
+  "serverId": "<server UUID, null until admitted>",
+  "name": "Survival",
+  "...": "RAM, plugin target, ports, phase, Online Sharing switch as before"
+}
+```
+
+`bound` is `admitted` for a server created by this launcher, `migrated` for one an earlier launcher created. A server is matched to a saved profile by instance id and API origin. Its plugin's `engine-url` is written from its own `apiOrigin`, a link code is sent to the plugin only if it pins that instance's trust root and names that API origin (otherwise the launcher refuses with the instance's link code message, and an instance that publishes no root links no server), and Online Sharing uses that instance's relay. A record that fails validation is left as it is and reported, as before.
+
+**Servers from an earlier launcher.** Earlier launchers wrote version 1 records, with no instance, and every server they created was admitted by the API origin they were built for, `legacyApiOrigin`. Nothing is moved and no server is relinked:
+
+| Saved instances                                              | What happens to a version 1 server                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| exactly one whose discovered API origin is `legacyApiOrigin` | bound to it, `bound: "migrated"`: `launcher.json` is first copied to `launcher.json.v1-backup-<time>`, then rewritten as version 2. No other file in the folder changes: the world, `plugins/Theatron/config.yml` with its engine address, the plugin's enrollment and identity stay as they were. |
+| none at that origin (or more than one)                       | stays version 1, in **Servers from an earlier launcher**, listed under every profile with Stop, console, settings, files and open folder only. It is bound when that instance is added.                                                                                                            |
+| `legacyApiOrigin` is null                                    | stays in that group. The build named no earlier API origin, so the launcher cannot tell which instance admitted it.                                                                                                                                                                                |
+
+The check runs at every start and whenever an instance is saved. A self-built release without `legacyApiOrigin` can be given one: build it with `LAUNCHER_LEGACY_API_ORIGIN` set to the API origin the earlier build used, or set `legacyApiOrigin` in its `dist/main/config.json`, then add that instance. A build that drops `legacyApiOrigin` leaves servers not yet bound in the earlier group.
+
+The backup is written once per server, never replaced and never deleted. **Rolling back** to an earlier launcher: it reads version 1 records only, so it reports version 2 servers as unreadable and keeps their files. Quit the launcher, and in each server folder copy `launcher.json.v1-backup-<time>` over `launcher.json`. Servers created after the upgrade have no backup; the earlier version does not list them, but their folders stay, and the newer version lists them again.
+
+**Moving a server to another instance** is not automated. Its records, enrollment and links belong to the instance that admitted it, so moving means a new server there:
+
+1. Stop the server and copy its folder somewhere safe.
+2. Switch to the other instance and create a new server with the same Minecraft version.
+3. Stop the new server, and copy the world folders (and any plugin data you want to keep) from the copy into the new server's folder. Do not copy `launcher.json`, `enrollment.enc` or `plugins/Theatron/`.
+4. Start the new server: it links to the new instance. Content and publications on the old instance are not moved; publish them again on the new one.
+5. Delete the old server's folder once the new one works, if you want to remove the old instance.
 
 ### Core contract
 
