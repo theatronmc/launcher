@@ -102,6 +102,14 @@ describe("discoverInstance accepts", () => {
     expect(hits()).toBe(1);
   });
 
+  test("a development instance on loopback HTTP that lists no verified plugin yet", async () => {
+    const { origin } = instance((o) =>
+      documentFor(o, o, { plugin: { targets: [] } }),
+    );
+    const result = await discoverInstance(origin);
+    expect(result.ok && result.instance.plugin.targets).toEqual([]);
+  });
+
   test("a panel URL with a path, keeping only its origin", async () => {
     const { origin } = instance();
     const result = await discoverInstance(
@@ -440,11 +448,17 @@ describe("discoverInstance refuses", () => {
     ).toEqual({ code: "instance-too-old", origin });
   });
 
-  test("an instance with no plugin targets", async () => {
-    const { origin } = instance((o) =>
-      documentFor(o, o, { plugin: { targets: [] } }),
-    );
-    expect(problemOf(await discoverInstance(origin))).toEqual({
+  test("a secure instance with no plugin targets", async () => {
+    const origin = "https://theatron.example.org";
+    const result = await discoverInstance(origin, {
+      fetch: () =>
+        Promise.resolve(
+          Response.json(
+            documentFor(origin, origin, { plugin: { targets: [] } }),
+          ),
+        ),
+    });
+    expect(problemOf(result)).toEqual({
       code: "no-plugin-target",
       origin,
     });

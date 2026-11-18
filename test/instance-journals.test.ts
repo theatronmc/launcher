@@ -50,6 +50,8 @@ const listedRelease = {
   targetId: "t",
   minecraftVersion: "1.21.10",
   version: "0.4.3",
+  channel: "release",
+  requiredJavaVersion: 21,
   certificationKind: "verified",
 } as PluginReleaseDownload;
 
@@ -104,7 +106,11 @@ async function earlierServer(name = "Regno"): Promise<{
     serverId: crypto.randomUUID(),
     name,
     ramMb: 2048,
-    target: { targetId: crypto.randomUUID(), minecraftVersion: "1.21.10" },
+    target: {
+      targetId: crypto.randomUUID(),
+      minecraftVersion: "1.21.10",
+      version: "0.4.3",
+    },
     eulaAcceptedAt: "2026-10-01T09:00:00.000Z",
     phase: "ready",
     complete: true,

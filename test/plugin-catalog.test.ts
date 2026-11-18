@@ -49,8 +49,6 @@ beforeEach(async () => {
     pluginTargets: [
       { minecraftVersion: "1.21.10", pluginVersion: "0.4.3" },
       { minecraftVersion: "1.21.4", pluginVersion: "0.4.3" },
-      { minecraftVersion: "1.21.3", pluginVersion: "0.4.2" },
-      { minecraftVersion: "1.20.6", pluginVersion: "0.4.1" },
     ],
     tenants: [
       {
@@ -190,6 +188,7 @@ describe("creating a server from the instance's verified releases", () => {
       build("1.21.10", "0.4.4"),
       build("1.21.10", "0.4.3"),
       build("1.21.4", "0.4.3"),
+      build("1.21.3", "0.4.1", { certificationKind: "local-unverified" }),
       build("1.21.3", "0.4.2", { certificationKind: "local-unverified" }),
       build("1.20.6", "0.4.1", { certificationKind: "legacy-declared" }),
       build("1.19.4", "0.4.3"),
@@ -206,6 +205,21 @@ describe("creating a server from the instance's verified releases", () => {
           `${minecraftVersion}@${pluginVersion}`,
       ),
     ).toEqual(["1.21.10@0.4.3", "1.21.4@0.4.3", "1.21.3@0.4.2"]);
+  });
+
+  test("offers a development build when the instance lists no verified plugin at all", async () => {
+    a.lists([]);
+    a.serves([
+      build("1.21.3", "0.4.2", { certificationKind: "local-unverified" }),
+    ]);
+    await seed();
+    const launcher = await host();
+    expectOk(await launcher.invoke({ kind: "state" }));
+
+    const { state } = expectOk(await launcher.invoke({ kind: "localOptions" }));
+    expect(
+      state.localOptions?.targets.map((row) => row.minecraftVersion),
+    ).toEqual(["1.21.3"]);
   });
 
   test("refuses a version the instance does not list before any download or admission", async () => {
@@ -231,7 +245,7 @@ describe("creating a server from the instance's verified releases", () => {
   });
 
   test("refuses an unverified build the instance no longer vouches for", async () => {
-    const unverified = build("1.20.6", "0.4.1", {
+    const unverified = build("1.21.4", "0.4.3", {
       certificationKind: "legacy-declared",
     });
     a.serves([unverified]);

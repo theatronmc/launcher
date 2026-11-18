@@ -102,7 +102,7 @@ async function server(name: string, instance?: FakeInstance): Promise<string> {
       serverId: crypto.randomUUID(),
       name,
       ramMb: 2048,
-      target: { targetId: "t", minecraftVersion: "1.21.10" },
+      target: { targetId: "t", minecraftVersion: "1.21.10", version: "0.4.3" },
       eulaAcceptedAt: "2026-10-01T09:00:00.000Z",
       phase: "stopped",
       complete: true,

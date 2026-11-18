@@ -13,6 +13,7 @@ import type {
 } from "launcher/main/instance/discovery-problem.ts";
 import {
   enteredOrigin,
+  isLoopbackHttp,
   isRelayEndpoint,
   originProblem,
 } from "launcher/main/instance/origins.ts";
@@ -244,7 +245,10 @@ export async function discoverInstance(
   if (protocol < minimum) return fail({ code: "launcher-too-old", minimum });
   if (protocol > current) return fail({ code: "instance-too-old", origin });
 
-  if (discovery.plugin.targets.length === 0)
+  if (
+    discovery.plugin.targets.length === 0 &&
+    !isLoopbackHttp(discovery.apiOrigin)
+  )
     return fail({ code: "no-plugin-target", origin });
 
   const sharing = discovery.capabilities.onlineSharing;

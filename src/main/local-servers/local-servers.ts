@@ -59,7 +59,6 @@ import {
   offeredReleases,
   pluginNotice,
   releaseProblem,
-  type PluginNotice,
 } from "launcher/main/local-servers/plugin-catalog.ts";
 import { PortAllocator } from "launcher/main/local-servers/local-ports.ts";
 import { preflight } from "launcher/main/local-servers/local-preflight.ts";
@@ -600,7 +599,7 @@ export class LocalServers {
     const j = runtime.journal;
     if (!j.instance || !j.complete || !this.active || !this.onActive(j))
       return null;
-    const notice: PluginNotice | null = pluginNotice(this.active, j.target);
+    const notice = pluginNotice(this.active, j.target);
     if (!notice) return null;
     return notice.kind === "update-available"
       ? t("Main.local.pluginUpdateAvailable", {

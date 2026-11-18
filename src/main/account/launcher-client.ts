@@ -503,7 +503,6 @@ export class LauncherClient {
     }
   }
 
-  /** The plugin releases the instance offers; creating a server picks one of them, and the local servers refuse any the instance does not list. */
   private async executeLocalCatalog(
     command: Extract<LauncherCommand, { kind: "localOptions" | "createLocal" }>,
   ): Promise<undefined> {

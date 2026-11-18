@@ -85,18 +85,36 @@ describe("offeredReleases", () => {
     expect(offeredReleases(null, [release("1.21.10", "0.4.3")])).toEqual([]);
   });
 
-  test("offers a development build only on a loopback instance", () => {
+  test("offers the newest development build per Minecraft version on a loopback instance", () => {
+    const builds = [
+      release("1.21.3", "0.4.1", { certificationKind: "local-unverified" }),
+      release("1.21.3", "0.4.10", { certificationKind: "local-unverified" }),
+      release("1.21.3", "0.4.9", { certificationKind: "local-unverified" }),
+      release("1.21.10", "0.5.0", { certificationKind: "local-unverified" }),
+      release("1.21.2", "0.4.2", {
+        certificationKind: "local-unverified",
+        channel: "beta",
+      }),
+    ];
+    const bare = development;
+    expect(
+      offeredReleases(bare, [release("1.21.10", "0.4.3"), ...builds]).map(
+        ({ minecraftVersion, version }) => `${minecraftVersion}@${version}`,
+      ),
+    ).toEqual(["1.21.10@0.4.3", "1.21.3@0.4.10"]);
+  });
+
+  test("never offers a development build on an instance that is not loopback HTTP", () => {
     const build = release("1.21.10", "0.4.3", {
       certificationKind: "local-unverified",
     });
     expect(offeredReleases(production, [build])).toEqual([]);
     expect(
-      offeredReleases(
-        instance("https://localhost:3000", [["1.21.10", "0.4.3"]]),
-        [build],
-      ),
+      offeredReleases(instance("https://localhost:3000", []), [build]),
     ).toEqual([]);
-    expect(offeredReleases(development, [build])).toEqual([build]);
+    expect(
+      offeredReleases(instance("http://theatron.example.org", []), [build]),
+    ).toEqual([]);
   });
 
   test("never offers a build whose certification predates the instance's checks", () => {
@@ -136,6 +154,42 @@ describe("releaseProblem", () => {
     });
   });
 
+  test("accepts a development build on loopback HTTP without a listing, and refuses it elsewhere", () => {
+    const build = release("1.19.4", "0.4.0", {
+      certificationKind: "local-unverified",
+    });
+    expect(
+      releaseProblem(instance("http://127.0.0.1:3000", []), build),
+    ).toBeNull();
+    expect(
+      releaseProblem(instance("https://theatron.example.org", []), build),
+    ).toEqual({
+      code: "missing-plugin-target",
+      minecraftVersion: "1.19.4",
+    });
+  });
+
+  test("refuses a beta build and one this launcher cannot run", () => {
+    expect(
+      releaseProblem(
+        production,
+        release("1.21.10", "0.4.3", { channel: "beta" }),
+      ),
+    ).toEqual({ code: "missing-plugin-target", minecraftVersion: "1.21.10" });
+    expect(
+      releaseProblem(
+        production,
+        release("1.21.10", "0.4.3", { requiredJavaVersion: 17 }),
+      ),
+    ).toEqual({ code: "missing-plugin-target", minecraftVersion: "1.21.10" });
+  });
+
+  test("lets the instance's own listing vouch for a record without provenance", () => {
+    const old: Partial<PluginReleaseDownload> = release("1.21.10", "0.4.3");
+    delete old.certificationKind;
+    expect(releaseProblem(production, old as PluginReleaseDownload)).toBeNull();
+  });
+
   test("accepts a verified build", () => {
     expect(releaseProblem(production, release("1.21.10", "0.4.3"))).toBeNull();
   });
@@ -151,6 +205,31 @@ describe("pluginNotice", () => {
       kind: "update-available",
       pluginVersion: "0.4.3",
     });
+  });
+
+  test("says no longer offered when the instance lists a lower version", () => {
+    expect(pluginNotice(production, release("1.21.10", "0.4.4"))).toEqual({
+      kind: "no-longer-offered",
+    });
+  });
+
+  test("compares plugin versions as numbers", () => {
+    const listed = instance("https://theatron.example.org", [
+      ["1.21.10", "0.4.10"],
+    ]);
+    expect(pluginNotice(listed, release("1.21.10", "0.4.9"))).toEqual({
+      kind: "update-available",
+      pluginVersion: "0.4.10",
+    });
+  });
+
+  test("says nothing about a development build", () => {
+    expect(
+      pluginNotice(
+        development,
+        release("1.21.10", "0.4.0", { certificationKind: "local-unverified" }),
+      ),
+    ).toBeNull();
   });
 
   test("says the version is no longer offered when its Minecraft version is gone", () => {
