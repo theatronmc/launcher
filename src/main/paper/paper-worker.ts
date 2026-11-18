@@ -1,5 +1,5 @@
-/** Packaged Node helper: survives launcher death long enough to save and stop its Paper child. */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+/** Packaged supervisor of one Paper process: owns its runtime folder and stops it with the launcher. */
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   openSync,
   closeSync,
@@ -11,7 +11,10 @@ import {
 import { isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isRecord } from "launcher/shared/core/guards.ts";
+import { launchJava } from "launcher/main/paper/java-launch.ts";
 import { paperJavaArgs, validPort } from "launcher/main/paper/paper-args.ts";
+import { parentChannel } from "launcher/main/paper/worker-channel.ts";
+import { isWorkerInput } from "launcher/main/paper/worker-host.ts";
 import {
   WorkerError,
   type WorkerErrorCode,
@@ -29,6 +32,7 @@ let owner: OwnerRecord | null = null;
 let stopping = false;
 let started = false;
 let parentGone = false;
+const channel = parentChannel(process);
 
 function alive(pid: number): boolean {
   try {
@@ -94,13 +98,18 @@ function release(): void {
   }
 }
 /** `code` is worded by the launcher for the user; `detail` (the raw error) only reaches its log. */
-function report(code: WorkerErrorCode, error?: unknown): void {
+function report(code: WorkerErrorCode, error?: unknown): Promise<void> {
+  const cause = error instanceof WorkerError ? error.cause : error;
   const detail =
-    error instanceof Error
-      ? `${(error as NodeJS.ErrnoException).code ?? error.name}: ${error.message}`
+    cause instanceof Error
+      ? `${(cause as NodeJS.ErrnoException).code ?? cause.name}: ${cause.message}`
       : undefined;
-  if (process.connected)
-    process.send?.({ kind: "error", code, detail }, () => undefined);
+  return channel.send({ kind: "error", code, detail });
+}
+function exitAfter(sent: Promise<void>, code: number): void {
+  const exit = () => process.exit(code);
+  void sent.then(exit);
+  setTimeout(exit, 1000).unref();
 }
 function stop(): void {
   parentGone = true;
@@ -113,26 +122,26 @@ function stop(): void {
     process.exit(0);
   }
 }
-process.on("disconnect", stop);
-process.stdin.on("end", stop);
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 process.stdout.on("error", stop);
 process.stderr.on("error", stop);
-process.stdin.on("data", (chunk: Buffer) => {
-  // Before readiness main can only send stop. If it beats the IPC start message,
-  // cancel startup instead of dropping the command and leaving an unwanted JVM.
-  if (!child) {
+channel.onMessage((message: unknown) => {
+  if (isWorkerInput(message)) {
+    // Before Java runs main can only send stop: cancel startup rather than leave an unwanted JVM.
+    if (!child) stop();
+    else if (!stopping && child.stdin.writable)
+      child.stdin.write(`${message.line}\n`);
+    return;
+  }
+  if (started) return;
+  if (parentGone) {
     stop();
     return;
   }
-  if (!stopping && child.stdin.writable) child.stdin.write(chunk);
+  start(message);
 });
-process.once("message", (message: unknown) => {
-  if (started || parentGone || !process.connected) {
-    stop();
-    return;
-  }
+function start(message: unknown): void {
   started = true;
   const value = message as {
     java?: unknown;
@@ -151,19 +160,20 @@ process.once("message", (message: unknown) => {
     value.ramMb > 1_048_576 ||
     !validPort(value.bedrockPort)
   ) {
-    report("invalidStartConfig");
-    process.exit(1);
+    exitAfter(report("invalidStartConfig"), 1);
+    return;
   }
   try {
     acquire(value.directory);
-    child = spawn(value.java, paperJavaArgs(value.ramMb, value.bedrockPort), {
-      cwd: value.directory,
-      shell: false,
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
+    const launched = launchJava({
+      java: value.java,
+      args: paperJavaArgs(value.ramMb, value.bedrockPort),
+      directory: value.directory,
     });
+    const java = launched.process;
+    child = java;
     child.stdin.on("error", () => undefined);
-    // Always drain Java's streams, even after the parent closes its pipes.
+    // Always drain Java's streams, even after main closes its pipes.
     for (const [source, destination] of [
       [child.stdout, process.stdout],
       [child.stderr, process.stderr],
@@ -173,30 +183,33 @@ process.once("message", (message: unknown) => {
       });
       destination.on("drain", () => source.resume());
       destination.on("error", () => source.resume());
-      process.on("disconnect", () => source.resume());
     }
     child.once("error", (error) => {
-      report("javaStartFailed", error);
+      void report("javaStartFailed", error);
     });
     child.once("close", (code, signal) => {
       child = null;
       release();
-      const exit = () => process.exit(code ?? 1);
-      if (!process.connected) return exit();
       // Log-only: the JVM's own code and signal (an OOM kill) are lost in the worker's exit.
-      process.send?.({ kind: "java-exit", code, signal }, exit);
-      setTimeout(exit, 1000).unref();
+      exitAfter(channel.send({ kind: "java-exit", code, signal }), code ?? 1);
     });
-    if (child.pid) publishJava(child.pid);
+    launched.javaPid
+      .then((pid) => {
+        if (pid !== null && child === java) publishJava(pid);
+      })
+      .catch((error: unknown) => {
+        void report("exclusiveControlFailed", error);
+        stop();
+      });
   } catch (error) {
-    report(
+    const sent = report(
       error instanceof WorkerError ? error.code : "exclusiveControlFailed",
       error,
     );
     if (child) stop();
     else {
       release();
-      process.exit(1);
+      exitAfter(sent, 1);
     }
   }
-});
+}

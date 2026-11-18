@@ -20,6 +20,7 @@ import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { webSignIn } from "launcher-test/fixtures/web-sign-in.ts";
 import { testInstance } from "launcher-test/fixtures/active-instance.ts";
+import { childWorkerHost } from "launcher-test/fixtures/child-worker-host.ts";
 
 /** What the engine harness leaves in `fixture.json`. */
 interface Fixture {
@@ -144,11 +145,12 @@ const manager = new LocalServers({
       return Promise.resolve();
     },
   }),
-  workerPath:
+  worker: childWorkerHost(
     process.env.LAUNCHER_FIXTURE_WORKER ??
-    fileURLToPath(
-      new URL("../../src/main/paper/paper-worker.ts", import.meta.url),
-    ),
+      fileURLToPath(
+        new URL("../../src/main/paper/paper-worker.ts", import.meta.url),
+      ),
+  ),
 });
 const view = () => manager.views([fixture.tenantId]).at(0);
 const requestId = randomUUID();

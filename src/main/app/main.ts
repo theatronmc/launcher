@@ -7,6 +7,7 @@ import {
   session,
   shell,
   Tray,
+  utilityProcess,
 } from "electron";
 import { arch, freemem, platform, release, totalmem } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ import {
   windowOptions,
 } from "launcher/main/app/window.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
+import { utilityWorkerHost } from "launcher/main/app/utility-worker-host.ts";
 import { freeDiskMb } from "launcher/main/platform/disk-space.ts";
 import { setMainLanguage, t } from "launcher/main/platform/language.ts";
 import {
@@ -156,7 +158,10 @@ function start(): void {
         root: join(userData, "local-servers"),
         cloud: host.runtimeCloud(),
         secret: secretFile,
-        workerPath: join(mainDirectory, "paper-worker.cjs"),
+        worker: utilityWorkerHost(
+          join(mainDirectory, "paper-worker.cjs"),
+          (...fork) => utilityProcess.fork(...fork),
+        ),
         fileOpener: {
           openPath: (path) => shell.openPath(path),
           showItemInFolder: (path) => {

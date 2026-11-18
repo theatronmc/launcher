@@ -31,6 +31,7 @@ import {
   type RuntimeArtifacts,
 } from "launcher/main/paper/artifacts.ts";
 import { PaperProcess } from "launcher/main/paper/paper-process.ts";
+import type { WorkerHost } from "launcher/main/paper/worker-host.ts";
 import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
 import type { RelayEndpoint } from "launcher/main/sharing/relay-link.ts";
 import { removeUnusedJavaRuntimes } from "launcher/main/local-servers/java-cleanup.ts";
@@ -83,7 +84,7 @@ export interface LocalServersOptions {
   /** The active instance's client; every call for a server is checked against its own instance. */
   cloud: RuntimeCloud;
   secret: (path: string) => SecretFile;
-  workerPath?: string;
+  worker?: WorkerHost;
   fileOpener?: LocalFileOpener;
   /** A development CA for the relay's certificate; packaged builds never pass one. */
   relayCa?: string;
@@ -113,7 +114,7 @@ export class LocalServers {
   private readonly root: string;
   private readonly cloud: RuntimeCloud;
   private readonly secret: (path: string) => SecretFile;
-  private readonly workerPath: string | undefined;
+  private readonly worker: WorkerHost | undefined;
   private readonly fileOpener: LocalFileOpener | undefined;
   private readonly relayCa: string | undefined;
   private readonly legacyApiOrigin: string | null;
@@ -123,7 +124,7 @@ export class LocalServers {
     this.root = options.root;
     this.cloud = options.cloud;
     this.secret = options.secret;
-    this.workerPath = options.workerPath;
+    this.worker = options.worker;
     this.fileOpener = options.fileOpener;
     this.relayCa = options.relayCa;
     this.legacyApiOrigin = options.legacyApiOrigin ?? null;
@@ -192,7 +193,7 @@ export class LocalServers {
   private runtime(journal: Journal): LocalRuntime {
     const runtime: LocalRuntime = {
       journal,
-      process: new PaperProcess(this.workerPath, join(this.root, journal.id)),
+      process: new PaperProcess(this.worker, join(this.root, journal.id)),
       progress: null,
       message:
         journal.phase === "failed" ? t("Main.local.prepInterrupted") : null,

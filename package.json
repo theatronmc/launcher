@@ -70,7 +70,7 @@
     "productName": "Theatron Launcher",
     "asar": true,
     "electronFuses": {
-      "runAsNode": true,
+      "runAsNode": false,
       "enableCookieEncryption": true,
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false,
