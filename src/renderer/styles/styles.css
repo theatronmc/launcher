@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "./theme.css";
+
+@source "../**/*.tsx";
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}

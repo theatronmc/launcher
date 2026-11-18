@@ -69,7 +69,7 @@
     "console": "Console",
     "openLog": "Apri log",
     "phase": {
-      "admitting": "Verifica del piano",
+      "admitting": "Registrazione del server",
       "downloading": "Download dei componenti",
       "failed": "Installazione interrotta",
       "linking": "Collegamento a Theatron",
@@ -98,9 +98,7 @@
     "noWorkspaceTitle": "Nessun workspace disponibile",
     "onThisPc": "Su questo PC",
     "openInTheatron": "Apri Theatron: {name}",
-    "openTheatron": "Apri Theatron",
-    "planLimit": "Limite del piano raggiunto. Puoi continuare ad aprire i server esistenti.",
-    "serverUsage": "{used} / {cap} server"
+    "openTheatron": "Apri Theatron"
   },
   "Language": {
     "english": "English",
@@ -288,7 +286,6 @@
     "log": "Log",
     "mainNavigation": "Navigazione principale",
     "openLogsFolder": "Apri cartella log",
-    "planTitle": "Piano {plan}",
     "servers": "Server",
     "signOut": "Esci dall’account",
     "soundsOff": "Suoni disattivati",
@@ -330,7 +327,6 @@
       "name": "Nome",
       "noFolders": "Nessuna cartella",
       "openFile": "Apri file",
-      "partial": "Elenco parziale: sono mostrati i primi elementi della cartella.",
       "partialWithReveal": "Elenco parziale. Mostra la cartella per vedere tutti i file.",
       "refresh": "Aggiorna",
       "region": "File system del server",

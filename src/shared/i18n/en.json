@@ -69,7 +69,7 @@
     "console": "Console",
     "openLog": "Open log",
     "phase": {
-      "admitting": "Checking your plan",
+      "admitting": "Registering the server",
       "downloading": "Downloading components",
       "failed": "Installation interrupted",
       "linking": "Linking to Theatron",
@@ -98,9 +98,7 @@
     "noWorkspaceTitle": "No workspace available",
     "onThisPc": "On this PC",
     "openInTheatron": "Open in Theatron: {name}",
-    "openTheatron": "Open Theatron",
-    "planLimit": "You’ve reached your plan’s limit. You can keep opening your existing servers.",
-    "serverUsage": "{used} / {cap} servers"
+    "openTheatron": "Open Theatron"
   },
   "Language": {
     "english": "English",
@@ -288,7 +286,6 @@
     "log": "Log",
     "mainNavigation": "Main navigation",
     "openLogsFolder": "Open log folder",
-    "planTitle": "{plan} plan",
     "servers": "Servers",
     "signOut": "Sign out",
     "soundsOff": "Sounds off",
@@ -330,7 +327,6 @@
       "name": "Name",
       "noFolders": "No folders",
       "openFile": "Open file",
-      "partial": "Partial list: showing the first items in the folder.",
       "partialWithReveal": "Partial list. Show folder to see every file.",
       "refresh": "Refresh",
       "region": "Server file system",
