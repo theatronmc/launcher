@@ -6,6 +6,7 @@ import {
   isTenantSummary,
 } from "launcher/shared/core/auth.ts";
 import { isExtensionInstallationView } from "launcher/shared/core/extensions.ts";
+import { isInstanceDiscovery } from "launcher/shared/core/instance-discovery.ts";
 import { isPagedResult } from "launcher/shared/core/pagination.ts";
 import { isPluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import { isPublicAddressTokenResponse } from "launcher/shared/core/public-address.ts";
@@ -60,6 +61,10 @@ describe("core contract samples", () => {
     ).toBe(true);
   });
 
+  test("instance discovery", () => {
+    expect(isInstanceDiscovery(sample("instance-discovery.json"))).toBe(true);
+  });
+
   test("extension installation", () => {
     expect(
       isExtensionInstallationView(sample("extension-installation-view.json")),
@@ -68,6 +73,14 @@ describe("core contract samples", () => {
 });
 
 describe("shape guards reject drift", () => {
+  test("an instance discovery document with an extra field", () => {
+    const document = sample("instance-discovery.json");
+    expect(isInstanceDiscovery(document)).toBe(true);
+    expect(isInstanceDiscovery({ ...(document as object), extra: 1 })).toBe(
+      false,
+    );
+  });
+
   test("a server without its Bedrock flag", () => {
     const page = sample("server-page.json") as { data: unknown[] };
     expect(isServerSummary(without(page.data[0], "bedrockSupport"))).toBe(
