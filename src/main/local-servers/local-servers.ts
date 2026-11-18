@@ -1,8 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { networkInterfaces, totalmem } from "node:os";
+import { mkdir } from "node:fs/promises";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import extractZip from "extract-zip";
 import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import type {
   CreateLocalServer,
@@ -14,79 +12,58 @@ import type {
 } from "launcher/shared/local-servers.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
-import { freeDiskMb } from "launcher/main/platform/disk-space.ts";
-import { javaPlatform } from "launcher/main/platform/java-platform.ts";
 import { lanIPv4 } from "launcher/main/platform/lan-address.ts";
 import { t } from "launcher/main/platform/language.ts";
-import {
-  errorCode,
-  log,
-  withServerLog,
-} from "launcher/main/platform/logger.ts";
+import { log, withServerLog } from "launcher/main/platform/logger.ts";
 import type { SecretFile } from "launcher/main/platform/secret-file.ts";
 import {
-  downloadArtifact,
   installJava,
   javaRuntimeDirectory,
   resolveArtifacts,
   type RuntimeArtifacts,
 } from "launcher/main/paper/artifacts.ts";
+import { PaperProcess } from "launcher/main/paper/paper-process.ts";
+import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
+import type { RelayEndpoint } from "launcher/main/sharing/relay-link.ts";
+import { removeUnusedJavaRuntimes } from "launcher/main/local-servers/java-cleanup.ts";
+import { configureServer } from "launcher/main/local-servers/local-configuration.ts";
 import {
-  PaperProcess,
-  validatePaperCommand,
-} from "launcher/main/paper/paper-process.ts";
-import {
-  openFrontDoor,
-  type FrontDoor,
-} from "launcher/main/sharing/front-door.ts";
-import {
-  RelayLink,
-  type RelayEndpoint,
-} from "launcher/main/sharing/relay-link.ts";
-import { dynmapConfiguration } from "launcher/main/local-servers/dynmap-configuration.ts";
+  consoleState,
+  parseConsoleInput,
+} from "launcher/main/local-servers/local-console.ts";
 import {
   LocalFilesystem,
   type LocalFileOpener,
 } from "launcher/main/local-servers/local-filesystem.ts";
+import { installServer } from "launcher/main/local-servers/local-installation.ts";
 import {
-  exists,
   loadJournals,
-  readIfExists,
   saveJournal,
   UUID,
   type Journal,
 } from "launcher/main/local-servers/local-journal.ts";
+import { localOptions } from "launcher/main/local-servers/local-options.ts";
 import { PortAllocator } from "launcher/main/local-servers/local-ports.ts";
-import { provision } from "launcher/main/local-servers/provisioning.ts";
+import { preflight } from "launcher/main/local-servers/local-preflight.ts";
+import type { LocalRuntime } from "launcher/main/local-servers/local-runtime.ts";
 import {
-  paperGlobalConfiguration,
-  readServerSettings,
-  replaceSetting,
-  serverProperties,
-  writeServerSettings,
-} from "launcher/main/local-servers/server-settings.ts";
-
-interface Runtime {
-  journal: Journal;
-  process: PaperProcess;
-  frontDoor?: FrontDoor;
-  sharing?: RelayLink;
-  operation?: Promise<void>;
-  abort?: AbortController;
-  stopping?: Promise<void>;
-  progress: number | null;
-  message: string | null;
-  linked: boolean;
-}
-
-const MIB = 1024 * 1024;
+  applyAccountChange,
+  applySharingSwitch,
+  createSharing,
+  endSharing,
+} from "launcher/main/local-servers/local-sharing.ts";
+import {
+  readLocalSettings,
+  writeLocalSettings,
+} from "launcher/main/local-servers/local-settings.ts";
+import { provision } from "launcher/main/local-servers/provisioning.ts";
 
 /** Who asked a server to stop, for the log's timeline. */
 type StopReason = "user" | "restart" | "quit";
 
 /** One journal per creation request. No imported folders, customer tokens or renderer paths. */
 export class LocalServers {
-  private readonly runtimes = new Map<string, Runtime>();
+  private readonly runtimes = new Map<string, LocalRuntime>();
   private readonly ports = new PortAllocator();
   private closing = false;
   private unreadableJournals = false;
@@ -147,34 +124,21 @@ export class LocalServers {
       return;
     }
     const keep = new Set<string>();
-    let entries: string[];
     try {
       for (const { journal } of this.runtimes.values()) {
         if (!journal.artifacts) continue;
         const dir = this.javaDirectory(journal.artifacts);
         keep.add(dir).add(`${dir}.${journal.artifacts.java.archive}`);
       }
-      entries = await readdir(this.javaRoot);
     } catch {
-      // No shared runtimes yet, or a journal whose artifacts we cannot read.
+      // A journal whose artifacts we cannot read.
       return;
     }
-    for (const name of entries) {
-      const path = join(this.javaRoot, name);
-      if (keep.has(path)) continue;
-      await rm(path, { recursive: true, force: true }).then(
-        () => {
-          log.info("java", "Removed unused runtime", { name });
-        },
-        (error: unknown) => {
-          log.warn("java", "Could not remove unused runtime", { name, error });
-        },
-      );
-    }
+    await removeUnusedJavaRuntimes(this.javaRoot, keep);
   }
 
-  private runtime(journal: Journal): Runtime {
-    const runtime: Runtime = {
+  private runtime(journal: Journal): LocalRuntime {
+    const runtime: LocalRuntime = {
       journal,
       process: new PaperProcess(this.workerPath, join(this.root, journal.id)),
       progress: null,
@@ -183,39 +147,29 @@ export class LocalServers {
       linked: false,
     };
     if (this.relay)
-      runtime.sharing = new RelayLink({
-        endpoint: this.relay,
-        token: () =>
-          this.cloud.publicAddressToken(
-            journal.tenantId,
-            journal.serverId ?? "",
-          ),
-        frontDoor: () => runtime.frontDoor,
-        geyserPort: () =>
-          runtime.frontDoor ? runtime.journal.minecraftPort : undefined,
-      });
+      runtime.sharing = createSharing(runtime, this.relay, this.cloud);
     return runtime;
   }
 
-  private find(id: string): Runtime {
+  private find(id: string): LocalRuntime {
     const runtime = this.runtimes.get(id);
     if (!runtime) throw new AuthoredError("Main.local.notFound");
     return runtime;
   }
 
-  private directory(runtime: Runtime) {
+  private directory(runtime: LocalRuntime) {
     return join(this.root, runtime.journal.id);
   }
 
   /** Runs `fn` for this server: its log lines also reach the server's own log. */
-  private forServer<T>(runtime: Runtime, fn: () => T): T {
+  private forServer<T>(runtime: LocalRuntime, fn: () => T): T {
     return withServerLog(
       { runtimeId: runtime.journal.id, directory: this.directory(runtime) },
       fn,
     );
   }
 
-  private save(runtime: Runtime) {
+  private save(runtime: LocalRuntime) {
     return saveJournal(this.directory(runtime), runtime.journal);
   }
 
@@ -228,23 +182,11 @@ export class LocalServers {
   }
 
   consoleState(id: string): LocalConsoleState {
-    const runtime = this.find(id);
-    const state = runtime.process.snapshot();
-    return {
-      lines: [...runtime.process.recentOutput()],
-      running: state.running,
-      paperReady: state.paperReady,
-    };
+    return consoleState(this.find(id).process);
   }
 
-  private propertiesFile(id: string): string {
-    return join(this.directory(this.find(id)), "server.properties");
-  }
-
-  async settings(id: string): Promise<LocalServerSettings> {
-    return readServerSettings(
-      (await readIfExists(this.propertiesFile(id))) ?? "",
-    );
+  settings(id: string): Promise<LocalServerSettings> {
+    return readLocalSettings(this.directory(this.find(id)));
   }
 
   /** Paper reads these keys only at boot, and rewrites the file on shutdown: edit a stopped server. */
@@ -261,19 +203,14 @@ export class LocalServers {
       runtime.process.snapshot().running
     )
       throw new AuthoredError("Main.local.stopToEditSettings");
-    const file = this.propertiesFile(id);
-    const text = writeServerSettings(
-      (await readIfExists(file)) ?? "",
-      settings,
-    );
-    await writeFile(file, text);
+    const saved = await writeLocalSettings(this.directory(runtime), settings);
     this.forServer(runtime, () => {
       log.info("local", "Settings updated", {
         runtime: id,
         onlineMode: settings.onlineMode,
       });
     });
-    return readServerSettings(text);
+    return saved;
   }
 
   async setOnlineSharing(id: string, enabled: boolean): Promise<void> {
@@ -284,25 +221,16 @@ export class LocalServers {
     runtime.journal.onlineSharing = enabled;
     await this.save(runtime);
     this.forServer(runtime, () => {
-      log.info("sharing", "Switch", { runtime: id, enabled });
-      if (!enabled) sharing.stop();
-      else if (runtime.frontDoor) sharing.start();
+      applySharingSwitch(runtime, sharing, enabled);
     });
   }
 
   /** Logout ends every Public Address; signing in again resumes the servers whose switch is on. */
   accountChanged(signedIn: boolean) {
-    for (const runtime of this.runtimes.values()) {
-      if (!runtime.journal.onlineSharing || !runtime.frontDoor) continue;
+    for (const runtime of this.runtimes.values())
       this.forServer(runtime, () => {
-        if (signedIn) runtime.sharing?.start();
-        else runtime.sharing?.stop("signed_out");
+        applyAccountChange(runtime, signedIn);
       });
-    }
-  }
-
-  private endSharing(runtime: Runtime) {
-    if (runtime.journal.onlineSharing) runtime.sharing?.stop("server_stopped");
   }
 
   sendCommand(id: string, input: string): void {
@@ -315,13 +243,9 @@ export class LocalServers {
       !runtime.journal.complete
     )
       throw new AuthoredError("Main.local.waitUntilReady");
-    const command = validatePaperCommand(input);
-    const lifecycle =
-      /^(?:(?:minecraft|bukkit|spigot|paper):)?(stop|restart)(?:\s|$)/i
-        .exec(command)?.[1]
-        ?.toLowerCase();
+    const { command, lifecycle } = parseConsoleInput(input);
     if (lifecycle) {
-      this.requestControl(id, lifecycle === "stop" ? "stop" : "restart");
+      this.requestControl(id, lifecycle);
       return;
     }
     runtime.process.sendCommand(command);
@@ -378,33 +302,7 @@ export class LocalServers {
   }
 
   options(targets: PluginReleaseDownload[]): LocalOptions {
-    const allocatedRamMb = this.allocatedRamMb();
-    const totalRamMb = Math.floor(totalmem() / MIB);
-    const maxRamMb = Math.max(
-      0,
-      Math.floor((totalRamMb - 2048 - allocatedRamMb) / 256) * 256,
-    );
-    const versions = new Set<string>();
-    const available = targets.filter(
-      (target) =>
-        target.channel === "release" &&
-        !versions.has(target.minecraftVersion) &&
-        !!versions.add(target.minecraftVersion),
-    );
-    const recommended =
-      available.find((target) => target.featured) ?? available[0];
-    return {
-      maxRamMb,
-      allocatedRamMb,
-      recommendedRamMb: Math.min(2048, maxRamMb),
-      targets: available.map((target) => ({
-        id: target.targetId,
-        minecraftVersion: target.minecraftVersion,
-        pluginVersion: target.version,
-        javaVersion: target.requiredJavaVersion,
-        recommended: target === recommended,
-      })),
-    };
+    return localOptions(targets, this.allocatedRamMb());
   }
 
   async create(
@@ -513,7 +411,7 @@ export class LocalServers {
     return this.forServer(runtime, () => this.stopScoped(runtime, reason));
   }
 
-  private stopScoped(runtime: Runtime, reason: StopReason): Promise<void> {
+  private stopScoped(runtime: LocalRuntime, reason: StopReason): Promise<void> {
     const id = runtime.journal.id;
     runtime.abort?.abort();
     const started = Date.now();
@@ -522,7 +420,7 @@ export class LocalServers {
       reason,
       running: runtime.process.snapshot().running,
     });
-    this.endSharing(runtime);
+    endSharing(runtime);
     runtime.stopping = (async () => {
       await runtime.process.stop();
       await runtime.operation;
@@ -556,7 +454,7 @@ export class LocalServers {
   }
 
   private async phase(
-    runtime: Runtime,
+    runtime: LocalRuntime,
     phase: LocalPhase,
     signal: AbortSignal,
   ) {
@@ -567,110 +465,27 @@ export class LocalServers {
     await this.save(runtime);
   }
 
-  private async preflight(ramMb: number, runtimeId?: string) {
-    javaPlatform();
-    if (
-      !Number.isInteger(ramMb) ||
-      ramMb < 1024 ||
-      ramMb % 256 !== 0 ||
-      ramMb * MIB > totalmem() - 2 * 1024 * MIB
-    )
-      throw new AuthoredError("Main.local.invalidRam");
-    // OS free memory excludes reclaimable caches (especially on macOS). Budget owned
-    // JVM heaps against physical RAM; Java still reports actual allocation failure.
-    const reservedMb = this.allocatedRamMb(runtimeId);
-    if ((ramMb + reservedMb) * MIB > totalmem() - 2 * 1024 * MIB)
-      throw new AuthoredError("Main.local.ramAssigned");
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
-    const freeMb = await freeDiskMb(this.root);
-    log.info("local", "Preflight", {
-      runtime: runtimeId,
+  private preflight(ramMb: number, runtimeId?: string) {
+    return preflight(
+      this.root,
       ramMb,
-      reservedMb,
-      totalRamMb: Math.round(totalmem() / MIB),
-      freeDiskMb: freeMb,
-    });
-    if (freeMb < 4 * 1024) throw new AuthoredError("Main.local.needDisk");
-    const probe = join(this.root, `.write-${randomUUID()}`);
-    await writeFile(probe, "", { flag: "wx", mode: 0o600 });
-    await rm(probe);
+      this.allocatedRamMb(runtimeId),
+      runtimeId,
+    );
   }
 
-  /** Writes the files Paper, the plugin and Dynmap read at boot, with the launcher's own values. */
-  private async configure(runtime: Runtime) {
-    const dir = this.directory(runtime);
-    const j = runtime.journal;
-    j.minecraftPort = await this.ports.allocate(j.minecraftPort, true);
-    j.paperPort = await this.ports.allocate(j.paperPort);
-    j.mapPort = await this.ports.allocate(j.mapPort);
-    log.info("local", "Ports assigned", {
-      runtime: j.id,
-      minecraft: j.minecraftPort,
-      paper: j.paperPort,
-      map: j.mapPort,
+  private configure(runtime: LocalRuntime) {
+    return configureServer({
+      directory: this.directory(runtime),
+      journal: runtime.journal,
+      ports: this.ports,
+      engineOrigin: this.engineOrigin,
+      save: () => this.save(runtime),
     });
-    await this.save(runtime);
-    const properties = join(dir, "server.properties");
-    await writeFile(
-      properties,
-      serverProperties(await readIfExists(properties), j.paperPort),
-    );
-    await mkdir(join(dir, "config"), { recursive: true });
-    const paperGlobal = join(dir, "config", "paper-global.yml");
-    await writeFile(
-      paperGlobal,
-      paperGlobalConfiguration(await readIfExists(paperGlobal)),
-    );
-    await writeFile(
-      join(dir, "eula.txt"),
-      `# Accepted in Theatron Launcher at ${j.eulaAcceptedAt}\neula=true\n`,
-    );
-    const pluginDir = join(dir, "plugins", "Theatron");
-    await mkdir(pluginDir, { recursive: true });
-    const config = join(pluginDir, "config.yml");
-    if (!(await exists(config))) {
-      const unpack = join(dir, `.kernel-config-${randomUUID()}`);
-      try {
-        let expandedBytes = 0;
-        await extractZip(join(dir, "plugins", "Theatron.jar"), {
-          dir: unpack,
-          onEntry(entry) {
-            expandedBytes += entry.uncompressedSize;
-            if (
-              expandedBytes > 512 * MIB ||
-              ((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000
-            )
-              throw new AuthoredError("Main.local.invalidPluginArchive");
-          },
-        });
-        await writeFile(
-          config,
-          await readFile(join(unpack, "config.yml"), "utf8"),
-        );
-      } finally {
-        await rm(unpack, { recursive: true, force: true });
-      }
-    }
-    const yaml = replaceSetting(
-      await readFile(config, "utf8"),
-      "engine-url",
-      JSON.stringify(this.engineOrigin),
-      ":",
-    );
-    await writeFile(config, yaml);
-    const mapDir = join(dir, "plugins", "dynmap");
-    await mkdir(mapDir, { recursive: true });
-    const mapFile = join(mapDir, "configuration.txt");
-    const map = dynmapConfiguration(await readIfExists(mapFile), j.mapPort);
-    // Tiles drawn under the old two-key stub used another template and scale; mixing them with
-    // stock tiles in the same `flat` directory would corrupt the map, so they are re-rendered.
-    if (map.staleTiles)
-      await rm(join(mapDir, "web", "tiles"), { recursive: true, force: true });
-    await writeFile(mapFile, map.text);
   }
 
   /** Paper never runs without its front door: the door opens first and closes when Paper exits. */
-  private async startPaper(runtime: Runtime, java: string) {
+  private async startPaper(runtime: LocalRuntime, java: string) {
     const j = runtime.journal;
     if (j.minecraftPort === undefined || j.paperPort === undefined)
       throw new Error("Ports are not assigned");
@@ -680,7 +495,7 @@ export class LocalServers {
     });
     runtime.frontDoor = frontDoor;
     const shut = () => {
-      this.endSharing(runtime);
+      endSharing(runtime);
       frontDoor.close();
       if (runtime.frontDoor === frontDoor) runtime.frontDoor = undefined;
     };
@@ -699,100 +514,25 @@ export class LocalServers {
     }
   }
 
-  /**
-   * Downloads and installs Java, Paper and the plugin as needed, configures and starts the server,
-   * and returns its Java executable.
-   */
-  private async install(
-    runtime: Runtime,
+  private install(
+    runtime: LocalRuntime,
     artifacts: RuntimeArtifacts,
     signal: AbortSignal,
   ): Promise<string> {
-    const j = runtime.journal;
-    const dir = this.directory(runtime);
-    await this.phase(runtime, "downloading", signal);
-    const totalBytes =
-      artifacts.java.size +
-      (j.complete ? 0 : artifacts.paper.size) +
-      (j.runtimeInstalled ? 0 : artifacts.plugin.size);
-    let completedBytes = 0;
-    const component = async <T>(
-      label: string,
-      size: number,
-      run: (progress: (done: number, total: number) => void) => Promise<T>,
-    ): Promise<T> => {
-      try {
-        const result = await run((done) => {
-          runtime.progress = Math.floor(
-            ((completedBytes + done) * 100) / totalBytes,
-          );
-        });
-        completedBytes += size;
-        runtime.progress = Math.floor((completedBytes * 100) / totalBytes);
-        return result;
-      } catch (error) {
-        // The code (ETIMEDOUT, EPERM…) is what support asks for first; the log has the rest.
-        const code = errorCode(error);
-        throw new AuthoredError(
-          "Main.local.componentFailed",
-          {
-            label,
-            reason:
-              error instanceof AuthoredError
-                ? error.message
-                : t("Main.local.downloadFailed", {
-                    hasCode: code ? "true" : "false",
-                    code: code ?? "",
-                  }),
-          },
-          { cause: error },
-        );
-      }
-    };
-    // Per-server runtimes predate the shared one. Reclaim them only when no supervisor
-    // owns this directory: a JVM left by an earlier launcher session still runs from there.
-    if (!(await exists(join(dir, "paper-owner.json"))))
-      for (const legacy of ["java", "java.zip"])
-        await rm(join(dir, legacy), { recursive: true, force: true }).catch(
-          (error: unknown) => {
-            log.warn("java", "Could not remove per-server runtime", {
-              runtime: j.id,
-              legacy,
-              error,
-            });
-          },
-        );
-    const java = await component("Java", artifacts.java.size, (progress) =>
-      installJava(
-        artifacts.java,
-        this.javaDirectory(artifacts),
-        signal,
-        progress,
-      ),
-    );
-    if (!j.complete)
-      await component("Paper", artifacts.paper.size, (progress) =>
-        downloadArtifact(
-          artifacts.paper,
-          join(dir, "paper.jar"),
-          signal,
-          progress,
-        ),
-      );
-    await mkdir(join(dir, "plugins"), { recursive: true });
-    if (!j.runtimeInstalled)
-      await component("Theatron", artifacts.plugin.size, (progress) =>
-        downloadArtifact(
-          artifacts.plugin,
-          join(dir, "plugins", "Theatron.jar"),
-          signal,
-          progress,
-        ),
-      );
-    return java;
+    return installServer({
+      directory: this.directory(runtime),
+      journal: runtime.journal,
+      artifacts,
+      javaDirectory: this.javaDirectory(artifacts),
+      signal,
+      setPhase: (phase) => this.phase(runtime, phase, signal),
+      setProgress: (percent) => {
+        runtime.progress = percent;
+      },
+    });
   }
 
-  private async prepare(runtime: Runtime, signal: AbortSignal) {
+  private async prepare(runtime: LocalRuntime, signal: AbortSignal) {
     const j = runtime.journal;
     await this.cloud.authorize(j.tenantId, j.complete);
     if (!j.serverId) {
