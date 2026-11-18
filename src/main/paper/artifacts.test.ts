@@ -144,9 +144,11 @@ describe("launcher verified artifacts through real HTTP and filesystem", () => {
     const destination = join(directory, "runtime.jar");
     await writeFile(destination, "previous");
     const artifact = await serve(Buffer.from("runtime"));
-    await rejection(
-      downloadArtifact({ ...artifact, sha256: "a".repeat(64) }, destination),
-    );
+    expect(
+      await rejection(
+        downloadArtifact({ ...artifact, sha256: "a".repeat(64) }, destination),
+      ),
+    ).toContain("does not match its published checksum");
     const broken = await serve(Buffer.from("runtime"), "interrupt");
     await rejection(
       downloadArtifact(broken, destination, AbortSignal.timeout(200)),

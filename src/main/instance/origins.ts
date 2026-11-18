@@ -19,6 +19,12 @@ function isLoopbackOrigin(url: URL): boolean {
   return LOOPBACK_HOSTS.includes(url.hostname);
 }
 
+/** A development instance: plain HTTP on this computer. */
+export function isLoopbackHttp(origin: string): boolean {
+  const url = new URL(origin);
+  return url.protocol === "http:" && isLoopbackOrigin(url);
+}
+
 /** An instance origin: HTTPS, or HTTP on loopback only; no credentials, path, query or fragment. */
 export function configuredOrigin(value: string): string {
   const url = new URL(value);

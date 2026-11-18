@@ -15,6 +15,7 @@ import type { LauncherCommand } from "launcher/shared/ipc.ts";
 import { LauncherClient } from "launcher/main/account/launcher-client.ts";
 import type { SavedSession } from "launcher/main/account/session-store.ts";
 import { parseCommand } from "launcher/main/app/command.ts";
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { webSignIn } from "launcher-test/fixtures/web-sign-in.ts";
@@ -119,11 +120,15 @@ const cloud: RuntimeCloud = {
 };
 const discovery = (await (
   await fetch(`${fixture.engine}/.well-known/theatron-instance`)
-).json()) as { trust: { rootFingerprint: string } | null };
+).json()) as {
+  trust: { rootFingerprint: string } | null;
+  plugin: ActiveInstance["plugin"];
+};
 const instance = testInstance(
   fixture.engine,
   null,
   discovery.trust?.rootFingerprint ?? null,
+  discovery.plugin.targets,
 );
 const manager = new LocalServers({
   root: join(root, "servers"),

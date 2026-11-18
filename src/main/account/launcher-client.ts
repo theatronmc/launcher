@@ -503,7 +503,6 @@ export class LauncherClient {
     }
   }
 
-  /** The plugin releases the instance offers; creating a server picks one of them. */
   private async executeLocalCatalog(
     command: Extract<LauncherCommand, { kind: "localOptions" | "createLocal" }>,
   ): Promise<undefined> {
@@ -521,11 +520,7 @@ export class LauncherClient {
       const target = catalog.find(
         (candidate) => candidate.targetId === command.input.targetId,
       );
-      if (
-        !target ||
-        !options.targets.some((offered) => offered.id === target.targetId)
-      )
-        throw new ApiError(404);
+      if (!target) throw new ApiError(404);
       await this.local.create(tenantId, command.input, target);
     }
   }

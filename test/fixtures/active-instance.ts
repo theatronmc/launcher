@@ -5,6 +5,9 @@ export function testInstance(
   apiOrigin: string,
   relayEndpoint: string | null = null,
   rootFingerprint: string | null = null,
+  targets: ActiveInstance["plugin"]["targets"] = [
+    { minecraftVersion: "1.21.10", pluginVersion: "0.4.3" },
+  ],
 ): ActiveInstance {
   return {
     profileId: "5b0f3c1e-2d4a-4b6c-9e8f-0a1b2c3d4e5f",
@@ -13,6 +16,7 @@ export function testInstance(
     apiOrigin,
     relayEndpoint,
     rootFingerprint,
+    plugin: { targets },
   };
 }
 

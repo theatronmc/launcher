@@ -33,6 +33,7 @@ function local(running: boolean, paperReady: boolean): LocalServerView {
     busy: false,
     onlineSharing: false,
     sharing: { kind: "off" },
+    pluginNotice: null,
   };
 }
 

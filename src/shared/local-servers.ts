@@ -86,6 +86,8 @@ export interface LocalServerView {
   busy: boolean;
   onlineSharing: boolean;
   sharing: SharingState;
+  /** Non-blocking: what the instance now says about the plugin this server runs. */
+  pluginNotice: string | null;
 }
 
 /** The `server.properties` keys the settings panel edits; the file stays their only store. */

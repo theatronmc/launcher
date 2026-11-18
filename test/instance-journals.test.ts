@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import {
@@ -29,6 +30,9 @@ const cloudInstance: ActiveInstance = {
   apiOrigin: LEGACY_API,
   relayEndpoint: "relay.theatronmc.com:7443",
   rootFingerprint: "ab".repeat(32),
+  plugin: {
+    targets: [{ minecraftVersion: "1.21.10", pluginVersion: "0.4.3" }],
+  },
 };
 const selfHosted: ActiveInstance = {
   profileId: "8c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
@@ -37,7 +41,19 @@ const selfHosted: ActiveInstance = {
   apiOrigin: "https://api.theatron.example.org",
   relayEndpoint: null,
   rootFingerprint: null,
+  plugin: {
+    targets: [{ minecraftVersion: "1.21.10", pluginVersion: "0.4.3" }],
+  },
 };
+
+const listedRelease = {
+  targetId: "t",
+  minecraftVersion: "1.21.10",
+  version: "0.4.3",
+  channel: "release",
+  requiredJavaVersion: 21,
+  certificationKind: "verified",
+} as PluginReleaseDownload;
 
 const refuse = (): Promise<never> =>
   Promise.reject(new Error("The instance must not be contacted"));
@@ -90,7 +106,11 @@ async function earlierServer(name = "Regno"): Promise<{
     serverId: crypto.randomUUID(),
     name,
     ramMb: 2048,
-    target: { targetId: crypto.randomUUID(), minecraftVersion: "1.21.10" },
+    target: {
+      targetId: crypto.randomUUID(),
+      minecraftVersion: "1.21.10",
+      version: "0.4.3",
+    },
     eulaAcceptedAt: "2026-10-01T09:00:00.000Z",
     phase: "ready",
     complete: true,
@@ -272,10 +292,7 @@ describe("a server created by this launcher", () => {
         targetId: "paper-1.21.10",
         eulaAccepted: true,
       },
-      {
-        targetId: "paper-1.21.10",
-        minecraftVersion: "1.21.10",
-      } as never,
+      { ...listedRelease, targetId: "paper-1.21.10" },
     );
     expect(await readJournal(join(root, requestId))).toMatchObject({
       v: 2,
@@ -337,7 +354,7 @@ describe("a server created by this launcher", () => {
         targetId: "t",
         eulaAccepted: true,
       },
-      { targetId: "t", minecraftVersion: "1.21.10" } as never,
+      listedRelease,
     );
     expect(
       await rejection(
@@ -366,7 +383,7 @@ describe("a server created by this launcher", () => {
         targetId: "t",
         eulaAccepted: true,
       },
-      { targetId: "t", minecraftVersion: "1.21.10" } as never,
+      listedRelease,
     );
     while (local.views(null).some((row) => row.busy)) await Bun.sleep(5);
     expect(local.boundTo(selfHosted)).toEqual(["Da eliminare"]);
@@ -402,7 +419,7 @@ describe("a server in use", () => {
         targetId: "t",
         eulaAccepted: true,
       },
-      { targetId: "t", minecraftVersion: "1.21.10" } as never,
+      listedRelease,
     );
     expect(local.inUse(requestId)).toBe(true);
     expect(local.views(["another-tenant"]).map((row) => row.id)).toEqual([

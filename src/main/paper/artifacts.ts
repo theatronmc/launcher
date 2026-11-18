@@ -186,15 +186,24 @@ function number(value: unknown): number {
     throw new AuthoredError("Main.download.invalidMetadata");
   return value;
 }
+/** Whether this launcher knows how to fetch the Java and Paper `target` needs. */
+export function isRunnableTarget(
+  target: Pick<
+    PluginReleaseDownload,
+    "requiredJavaVersion" | "minecraftVersion"
+  >,
+): boolean {
+  return (
+    Number.isSafeInteger(target.requiredJavaVersion) &&
+    target.requiredJavaVersion >= 21 &&
+    /^[a-zA-Z0-9.-]+$/.test(target.minecraftVersion)
+  );
+}
 export async function resolveArtifacts(
   target: PluginReleaseDownload,
 ): Promise<RuntimeArtifacts> {
   const platform = javaPlatform();
-  if (
-    !Number.isSafeInteger(target.requiredJavaVersion) ||
-    target.requiredJavaVersion < 21 ||
-    !/^[a-zA-Z0-9.-]+$/.test(target.minecraftVersion)
-  ) {
+  if (!isRunnableTarget(target)) {
     throw new AuthoredError("Main.download.unverifiedRuntime");
   }
   const { os, arch } = platform.adoptium;

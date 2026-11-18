@@ -33,6 +33,16 @@ const problems: DiscoveryProblem[] = [
   { code: "instance-too-old", origin: "https://a.example" },
   { code: "no-plugin-target", origin: "https://a.example" },
   { code: "missing-plugin-target", minecraftVersion: "1.21.10" },
+  {
+    code: "plugin-version-not-offered",
+    minecraftVersion: "1.21.10",
+    pluginVersion: "0.4.3",
+  },
+  {
+    code: "unverified-plugin-release",
+    minecraftVersion: "1.21.10",
+    pluginVersion: "0.4.3",
+  },
   { code: "invalid-link-code" },
   { code: "foreign-link-code", origin: "https://a.example" },
   { code: "untrusted-instance", origin: "https://a.example" },
