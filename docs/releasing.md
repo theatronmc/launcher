@@ -26,7 +26,7 @@ Both must be HTTPS, or HTTP on loopback; the build fails otherwise. The instance
 
 ### Installing an unsigned build
 
-- **macOS.** Gatekeeper refuses an app it cannot attribute to an identified developer. Open the DMG, drag the app to Applications, then Control-click (right-click) the app, choose Open, and confirm. If macOS still blocks it, allow it from System Settings, Privacy & Security.
+- **macOS.** Gatekeeper refuses an app it cannot attribute to an identified developer. Open the DMG, drag the app to Applications, then try to open it. On macOS 15 and later, allow it from System Settings, Privacy & Security, Open Anyway. On earlier versions, Control-click (right-click) the app, choose Open, and confirm.
 - **Windows.** SmartScreen shows "Windows protected your PC". Choose "More info", then "Run anyway".
 
 These warnings are expected for every unsigned build and disappear only with the signing stages below.
@@ -41,13 +41,13 @@ These warnings are expected for every unsigned build and disappear only with the
 
 The minimums follow Electron 44. Windows on Arm and Linux are not built; Linux could be considered as a later stage once there is a packaging format worth supporting and someone to test it. No promise is made.
 
-## Planned: reproducible builds
+## Reproducible builds
 
 The goal is that someone can build a tagged commit and show that the application code in their installer is the same as the published one.
 
-**Pinned inputs, in place today.** The Bun version is pinned in `packageManager` (and in CI), every dependency in `package.json` is an exact version, and `bun.lock` is committed. A release build should use `bun install --frozen-lockfile` and a clean checkout.
+**In place today: pinned inputs.** The Bun version is pinned in `packageManager` (and in CI), every dependency in `package.json` is an exact version, and `bun.lock` is committed. A release build should use `bun install --frozen-lockfile` and a clean checkout.
 
-**Planned additions.** Set `SOURCE_DATE_EPOCH` to the commit time of the tagged commit when building, so any tool that honours it embeds a stable timestamp. Build on the same runner image and OS version each time. Do not depend on anything outside the lockfile at build time (the Electron binaries are downloaded by `electron-builder`; their version is pinned by `electron` in `package.json`, and their checksums should be verified).
+**Planned.** Set `SOURCE_DATE_EPOCH` to the commit time of the tagged commit when building, so any tool that honours it embeds a stable timestamp. Build on the same runner image and OS version each time. Do not depend on anything outside the lockfile at build time (the Electron binaries are downloaded by `electron-builder`; their version is pinned by `electron` in `package.json`, and their checksums should be verified).
 
 **What is not deterministic, and how to compare.** The installer wrappers are not expected to be byte-identical between builds: the DMG is a disk image carrying filesystem timestamps and layout, the NSIS installer embeds build-time data, and a universal macOS build merges two architectures. Two builds are compared by what is inside, not by the wrapper hash:
 
@@ -86,7 +86,7 @@ As above: unsigned or ad-hoc-signed installers, the OS warnings documented, chec
 - `mac.notarize`: enabled, using notarization credentials supplied by the release workflow, not committed;
 - `mac.entitlements` and `mac.entitlementsInherit`: a plist for the main app and one inherited by helper processes. The launcher spawns a JVM for Paper and relies on the Electron runtime to run its worker, so the entitlements need review. A hardened runtime Electron app normally needs only the JIT-related entitlements Electron itself requires; anything broader (disabling library validation, allowing unsigned memory) should be added only if a test shows it is needed.
 
-**The `runAsNode` fuse.** `electronFuses.runAsNode` is currently `true` because the Paper supervisor starts its worker by running the Electron binary as Node (`ELECTRON_RUN_AS_NODE=1` in `src/main/paper/paper-process.ts`). With that fuse on, anyone who can run the signed binary with that variable can execute arbitrary JavaScript under the app's signature and entitlements. That is acceptable for an unsigned build but weakens a signed, notarized one. A separate change moves the worker to Electron's `utilityProcess`, after which the fuse can be turned off. Stage 2 for macOS should wait for that change.
+**The `runAsNode` fuse.** `electronFuses.runAsNode` is currently `true` because the Paper supervisor starts its worker by running the Electron binary as Node (`ELECTRON_RUN_AS_NODE=1` in `src/main/paper/paper-process.ts`). With that fuse on, anyone who can run the signed binary with that variable can execute arbitrary JavaScript under the app's signature and entitlements. That is acceptable for an unsigned build but weakens a signed, notarized one. Not done: the worker should move to Electron's `utilityProcess`, after which the fuse can be turned off. Stage 2 for macOS should wait for that change.
 
 **Update feed (prerequisite note).** Automatic updates on macOS require signed builds, so no updater is shipped before this stage.
 
@@ -110,4 +110,4 @@ Hosted builds are produced from this same source. They differ from a public buil
 
 ## Not verified here
 
-Items stated from general knowledge of the tools rather than from this repository: which timestamps electron-builder, the DMG and the NSIS installer embed, whether electron-builder honours `SOURCE_DATE_EPOCH`, and the exact entitlements a hardened Electron app that spawns a JVM needs. Each should be confirmed with a trial build before it is relied on.
+Items stated from general knowledge of the tools rather than from this repository: which timestamps electron-builder, the DMG and the NSIS installer embed, whether electron-builder honours `SOURCE_DATE_EPOCH`, the exact entitlements a hardened Electron app that spawns a JVM needs, and the operating-system minimums, which are Electron's own. Each should be confirmed with a trial build before it is relied on.

@@ -2,7 +2,7 @@
 
 Theatron Launcher is a desktop application for creating and managing local Minecraft servers, then connecting them to a Theatron panel. It uses Electron and runs alongside the local Paper server.
 
-> **Availability:** The launcher builds and runs from a checkout (`bun install`, `bun run dev`). There are no published installers yet, and installers built from source are neither signed nor notarized. App-store distribution is not available. See [Releases](#releases).
+> **Availability:** The launcher builds and runs from a checkout (`bun install`, `bun run dev`). There are no published installers yet, and installers built from source are not signed with a developer certificate and not notarized. App-store distribution is not available. See [Releases](#releases).
 
 ## What the launcher does
 
@@ -15,10 +15,10 @@ The launcher talks to that [Theatron engine and panel](https://github.com/theatr
 
 ### Supported platforms
 
-| Platform    | Build                                    | Requires                    |
-| ----------- | ---------------------------------------- | --------------------------- |
-| macOS       | universal DMG, unsigned (`package:mac`)  | macOS 13 (Ventura) or later |
-| Windows x64 | NSIS installer, unsigned (`package:win`) | Windows 10 or later         |
+| Platform    | Build                                        | Requires                    |
+| ----------- | -------------------------------------------- | --------------------------- |
+| macOS       | universal DMG, ad-hoc signed (`package:mac`) | macOS 13 (Ventura) or later |
+| Windows x64 | NSIS installer, unsigned (`package:win`)     | Windows 10 or later         |
 
 The minimums are Electron 44's own. There is no Linux build.
 
@@ -51,7 +51,7 @@ An unpackaged launcher also reads `LAUNCHER_DEFAULT_INSTANCE` when it starts, an
 
 ### Releases
 
-No release has been published. Installers built from source are unsigned: macOS Gatekeeper and Windows SmartScreen warn when opening them, and there is no automatic update or app-store listing. [docs/releasing.md](docs/releasing.md) describes what the build does today and the planned path to reproducible, attested and signed releases.
+No release has been published. Installers built from source carry no developer signature: macOS Gatekeeper and Windows SmartScreen warn when opening them, and there is no automatic update or app-store listing. [docs/releasing.md](docs/releasing.md) describes what the build does today and the planned path to reproducible, attested and signed releases.
 
 ### Instances
 
@@ -87,7 +87,8 @@ src/
     features/<name>/ api, assets, components, hooks, stores, types, utils
 test/                integration and system tests, fixtures
 scripts/             build, dev, gate, sync-core-contract
-build/icons/        packaging icons
+build/icons/         packaging icons
+docs/                instances and release documentation
 ```
 
 ## Conventions

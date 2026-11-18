@@ -17,7 +17,7 @@ The launcher fetches `/.well-known/theatron-instance` at that origin and refuses
 
 ## Saved instances and sessions
 
-`profiles.json` in the launcher's data directory lists the saved instances and the active one:
+The launcher's data directory is `~/Library/Application Support/Theatron Launcher` on macOS and `%APPDATA%\Theatron Launcher` on Windows. `profiles.json` there lists the saved instances and the active one:
 
 ```json
 {
@@ -121,4 +121,4 @@ The backup is written once per server, never replaced and never deleted. **Rolli
 
 ## Development setup
 
-A development build offers `http://localhost:5173` (the core's dev panel) as the default instance. A development engine started with `INSTANCE_TRUST_DEV_EPHEMERAL=true` has a root generated in memory and its discovery document publishes `trust: null`. The launcher refuses link codes from an instance that publishes no root, so servers cannot be linked to it. To link local servers to a development engine, create real instance trust files with `theatron trust init` and set the `INSTANCE_TRUST_*` variables, as described in the [core repository](https://github.com/theatronmc/theatron).
+A development build offers `http://localhost:5173` (the core's dev panel) as the default instance. A development engine started with `INSTANCE_TRUST_DEV_EPHEMERAL=true` has a root generated in memory and its discovery document publishes `trust: null`. The launcher refuses link codes from an instance that publishes no root, so servers cannot be linked to it. To link local servers to a development engine, create real instance trust files with `theatron trust init` and set the `INSTANCE_TRUST_*` variables, as described in the development section of the [core repository](https://github.com/theatronmc/theatron)'s README.
