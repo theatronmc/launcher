@@ -225,7 +225,6 @@ export class LocalServers {
     });
   }
 
-  /** Logout ends every Public Address; signing in again resumes the servers whose switch is on. */
   accountChanged(signedIn: boolean) {
     for (const runtime of this.runtimes.values())
       this.forServer(runtime, () => {
