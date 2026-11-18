@@ -4,6 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LauncherResult } from "launcher/shared/ipc.ts";
+import { endStoredSession } from "launcher/main/account/end-stored-session.ts";
 import { LauncherClient } from "launcher/main/account/launcher-client.ts";
 import { LauncherHost } from "launcher/main/account/launcher-host.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
@@ -106,6 +107,11 @@ async function host(local = localServers()) {
     profiles,
     parseCommand,
     defaultInstance: null,
+    endSession: (profile) =>
+      endStoredSession(
+        sessionStore(profiles.directoryOf(profile.id), plainSecret),
+        profile.apiOrigin,
+      ),
     createClient: (profile) =>
       new LauncherClient({
         config: {
@@ -319,6 +325,7 @@ describe("checking the active instance again", () => {
         profiles,
         parseCommand,
         defaultInstance: null,
+        endSession: () => Promise.reject(new Error("unused")),
         createClient: () => {
           throw new Error("No client for a refused instance");
         },
@@ -442,6 +449,46 @@ describe("removing an instance", () => {
         kind: "removeProfile",
         profileId: profileB,
       }),
+    );
+  });
+
+  test("ends the removed profile's session on its own instance only", async () => {
+    const [profileA, profileB] = await seed(a, b);
+    const { launcher } = await host();
+    expectOk(await launcher.invoke({ kind: "state" }));
+    const logouts = (instance: FakeInstance) =>
+      instance.requests
+        .filter((request) => request.path === "/auth/logout")
+        .map((request) => request.body);
+
+    expectOk(
+      await launcher.invoke({ kind: "removeProfile", profileId: profileB }),
+    );
+    expect(logouts(b)).toEqual([{ refreshToken: "refresh-b" }]);
+    expect(logouts(a)).toEqual([]);
+
+    expectOk(
+      await launcher.invoke({ kind: "removeProfile", profileId: profileA }),
+    );
+    expect(logouts(a)).toEqual([{ refreshToken: "refresh-a" }]);
+    expect(logouts(b)).toHaveLength(1);
+    expect(foreign(a)).toEqual([]);
+    expect(foreign(b)).toEqual([]);
+  });
+
+  test("a blocked or unreachable instance is removed here without a logout", async () => {
+    const [profileA, profileB] = await seed(a, b);
+    const { launcher } = await host();
+    a.becomes(ID_C);
+    await launcher.invoke({ kind: "selectProfile", profileId: profileA });
+    b.stop();
+    await launcher.invoke({ kind: "removeProfile", profileId: profileA });
+    const removed = expectOk(
+      await launcher.invoke({ kind: "removeProfile", profileId: profileB }),
+    );
+    expect(removed.profiles).toEqual([]);
+    expect(a.requests.some((request) => request.path === "/auth/logout")).toBe(
+      false,
     );
   });
 

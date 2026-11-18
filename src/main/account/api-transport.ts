@@ -10,6 +10,7 @@ import {
 export interface RequestOptions {
   retry?: boolean;
   method?: "PATCH" | "PUT";
+  timeoutMs?: number;
 }
 
 export type ApiRequest = <T>(
@@ -56,7 +57,7 @@ export class ApiTransport {
     path: string,
     body?: unknown,
     tenantId?: string,
-    { retry = true, method }: RequestOptions = {},
+    { retry = true, method, timeoutMs = 15_000 }: RequestOptions = {},
   ): Promise<T> => {
     if (this.isClosed()) throw new TransportError("The instance was switched");
     const url = this.url(path);
@@ -73,7 +74,7 @@ export class ApiTransport {
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "error",
       signal: AbortSignal.any([
-        AbortSignal.timeout(15_000),
+        AbortSignal.timeout(timeoutMs),
         this.closed.signal,
       ]),
     }).catch((error: unknown) => {

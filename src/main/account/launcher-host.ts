@@ -54,6 +54,8 @@ export interface LauncherHostOptions {
   profiles: InstanceProfiles;
   /** Builds the account client of one profile, bound to that profile's origins and session. */
   createClient: (profile: InstanceProfile) => LauncherClient;
+  /** Ends a removed profile's stored session at its own API origin, best effort. */
+  endSession: (profile: InstanceProfile) => Promise<void>;
   parseCommand: (input: unknown) => LauncherCommand;
   /** The address this build offers on first run. */
   defaultInstance: string | null;
@@ -86,6 +88,7 @@ export class LauncherHost {
   private unavailable = false;
   private readonly profiles: InstanceProfiles;
   private readonly createClient: LauncherHostOptions["createClient"];
+  private readonly endSession: LauncherHostOptions["endSession"];
   private readonly parseCommand: LauncherHostOptions["parseCommand"];
   private readonly defaultInstance: string | null;
   private readonly languageHooks: LanguageHooks;
@@ -94,6 +97,7 @@ export class LauncherHost {
   constructor(options: LauncherHostOptions) {
     this.profiles = options.profiles;
     this.createClient = options.createClient;
+    this.endSession = options.endSession;
     this.parseCommand = options.parseCommand;
     this.defaultInstance = options.defaultInstance;
     this.languageHooks = options.languageHooks ?? {};
@@ -279,13 +283,15 @@ export class LauncherHost {
           return await this.activate(command.profileId);
         }
         case "removeProfile": {
-          if (!this.profiles.get(command.profileId))
-            return this.failure(t("Main.errors.invalidRequest"));
-          if (command.profileId === this.profiles.active?.id) {
+          const profile = this.profiles.get(command.profileId);
+          if (!profile) return this.failure(t("Main.errors.invalidRequest"));
+          if (profile.id === this.profiles.active?.id) {
             this.assertCanLeave(null);
             await this.leave();
           }
-          await this.profiles.remove(command.profileId);
+          if (await this.stillServed(profile.id))
+            await this.endSession(profile);
+          await this.profiles.remove(profile.id);
           return { ok: true, state: this.state() };
         }
       }
@@ -377,6 +383,12 @@ export class LauncherHost {
     }
     await this.disconnect();
     this.connect(profile);
+  }
+
+  private async stillServed(id: string): Promise<boolean> {
+    const status = this.profiles.status(id);
+    if (status === "blocked" || status === "offline") return false;
+    return (await this.profiles.recheck(id).catch(() => null)) === "ready";
   }
 
   private async recheckIfOffline(): Promise<void> {
