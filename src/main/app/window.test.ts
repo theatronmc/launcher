@@ -136,16 +136,13 @@ describe("the packaged application's fuses", () => {
 
   test("keep Node's debugging and option switches off and the app inside its asar", () => {
     expect(electronFuses).toMatchObject({
+      runAsNode: false,
       enableNodeOptionsEnvironmentVariable: false,
       enableNodeCliInspectArguments: false,
       enableCookieEncryption: true,
       enableEmbeddedAsarIntegrityValidation: true,
       onlyLoadAppFromAsar: true,
     });
-  });
-
-  test("leave runAsNode on, which the Paper supervisor runs under", () => {
-    expect(electronFuses.runAsNode).toBe(true);
   });
 });
 
