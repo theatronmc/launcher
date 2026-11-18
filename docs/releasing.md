@@ -39,6 +39,8 @@ These warnings are expected for every unsigned build and disappear only with the
 | Windows  | 10 or later, x64 only                |
 | Linux    | no build                             |
 
+If the launcher itself is killed while servers run, macOS still asks each Paper server to stop and save; on Windows the servers end at once without saving, and recover from their last autosave. A normal quit stops servers cleanly on both.
+
 The minimums follow Electron 44. Windows on Arm and Linux are not built; Linux could be considered as a later stage once there is a packaging format worth supporting and someone to test it. No promise is made.
 
 ## Reproducible builds
@@ -84,9 +86,9 @@ As above: unsigned or ad-hoc-signed installers, the OS warnings documented, chec
 - `mac.identity`: the Developer ID identity instead of `"-"`;
 - `mac.hardenedRuntime: true`;
 - `mac.notarize`: enabled, using notarization credentials supplied by the release workflow, not committed;
-- `mac.entitlements` and `mac.entitlementsInherit`: a plist for the main app and one inherited by helper processes. The launcher spawns a JVM for Paper and relies on the Electron runtime to run its worker, so the entitlements need review. A hardened runtime Electron app normally needs only the JIT-related entitlements Electron itself requires; anything broader (disabling library validation, allowing unsigned memory) should be added only if a test shows it is needed.
+- `mac.entitlements` and `mac.entitlementsInherit`: a plist for the main app and one inherited by helper processes. The launcher spawns a JVM for Paper and runs its supervisor in an Electron utility process, so the entitlements need review. A hardened runtime Electron app normally needs only the JIT-related entitlements Electron itself requires; anything broader (disabling library validation, allowing unsigned memory) should be added only if a test shows it is needed.
 
-**The `runAsNode` fuse.** `electronFuses.runAsNode` is currently `true` because the Paper supervisor starts its worker by running the Electron binary as Node (`ELECTRON_RUN_AS_NODE=1` in `src/main/paper/paper-process.ts`). With that fuse on, anyone who can run the signed binary with that variable can execute arbitrary JavaScript under the app's signature and entitlements. That is acceptable for an unsigned build but weakens a signed, notarized one. Not done: the worker should move to Electron's `utilityProcess`, after which the fuse can be turned off. Stage 2 for macOS should wait for that change.
+**The `runAsNode` fuse** is off. The Paper supervisor runs in an Electron utility process, so the signed binary cannot be started as plain Node to run arbitrary JavaScript under the app's signature.
 
 **Update feed (prerequisite note).** Automatic updates on macOS require signed builds, so no updater is shipped before this stage.
 
