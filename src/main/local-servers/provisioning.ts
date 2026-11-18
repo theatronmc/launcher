@@ -1,6 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LocalPhase } from "launcher/shared/local-servers.ts";
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
+import { discoveryProblemMessage } from "launcher/main/instance/discovery-problem.ts";
+import { checkLinkCode } from "launcher/main/instance/link-code.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { log } from "launcher/main/platform/logger.ts";
@@ -19,6 +22,8 @@ export interface ProvisioningHost {
   directory: string;
   paper: PaperProcess;
   cloud: RuntimeCloud;
+  /** The instance the server belongs to; its link code must name this one. */
+  instance: () => ActiveInstance;
   secret: (path: string) => SecretFile;
   signal: AbortSignal;
   setPhase(phase: LocalPhase): Promise<void>;
@@ -77,7 +82,21 @@ async function enroll(host: ProvisioningHost, vault: SecretFile) {
     );
   }
   signal.throwIfAborted();
-  host.paper.sendEnrollment(linkCommand.slice("/theatron link ".length));
+  const code = linkCommand.slice("/theatron link ".length);
+  const { apiOrigin, rootFingerprint } = host.instance();
+  const checked = checkLinkCode(code, {
+    apiOrigin,
+    trust: rootFingerprint === null ? null : { rootFingerprint },
+  });
+  if (!checked.ok) {
+    await vault.clear();
+    log.warn("local", "Link code refused before it reached the plugin", {
+      runtime: journal.id,
+      problem: checked.problem.code,
+    });
+    throw AuthoredError.worded(discoveryProblemMessage(checked.problem));
+  }
+  host.paper.sendEnrollment(code);
 }
 
 /**

@@ -855,6 +855,7 @@ export class LocalServers {
       directory: this.directory(runtime),
       paper: runtime.process,
       cloud,
+      instance: () => this.ownInstance(runtime),
       secret: this.secret,
       signal,
       setPhase: (phase) => this.phase(runtime, phase, signal),
