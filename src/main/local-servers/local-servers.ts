@@ -5,11 +5,18 @@ import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases
 import type {
   CreateLocalServer,
   LocalConsoleState,
+  LocalNotice,
   LocalOptions,
   LocalPhase,
   LocalServerSettings,
   LocalServerView,
 } from "launcher/shared/local-servers.ts";
+import { SharingRefused } from "launcher/shared/sharing-refused.ts";
+import {
+  sameInstance,
+  type ActiveInstance,
+} from "launcher/main/instance/active-instance.ts";
+import { relayEndpoint } from "launcher/main/instance/origins.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { lanIPv4 } from "launcher/main/platform/lan-address.ts";
@@ -37,6 +44,10 @@ import {
 } from "launcher/main/local-servers/local-filesystem.ts";
 import { installServer } from "launcher/main/local-servers/local-installation.ts";
 import {
+  backupV1Journal,
+  exists,
+  JOURNAL_FILE,
+  journalInstance,
   loadJournals,
   saveJournal,
   UUID,
@@ -61,22 +72,57 @@ import { provision } from "launcher/main/local-servers/provisioning.ts";
 /** Who asked a server to stop, for the log's timeline. */
 type StopReason = "user" | "restart" | "quit";
 
-/** One journal per creation request. No imported folders, customer tokens or renderer paths. */
+export interface LocalServersOptions {
+  root: string;
+  /** The active instance's client; every call for a server is checked against its own instance. */
+  cloud: RuntimeCloud;
+  secret: (path: string) => SecretFile;
+  workerPath?: string;
+  fileOpener?: LocalFileOpener;
+  /** A development CA for the relay's certificate; packaged builds never pass one. */
+  relayCa?: string;
+  /** The API origin earlier launchers were built for: the one that admitted their servers. */
+  legacyApiOrigin?: string | null;
+  now?: () => Date;
+}
+
+/**
+ * One journal per creation request. No imported folders, customer tokens or renderer paths.
+ *
+ * Each server belongs to the instance that admitted it, recorded in its journal. It is listed and
+ * controlled only while that instance is the active one, and takes its engine, link code check
+ * and relay from it alone. A server from an earlier launcher names no instance: it is listed under
+ * every instance with local control only, until the instance at the earlier build's API origin is
+ * saved and it is bound there.
+ */
 export class LocalServers {
   private readonly runtimes = new Map<string, LocalRuntime>();
   private readonly ports = new PortAllocator();
   private closing = false;
+  private startsHeld = false;
   private unreadableJournals = false;
+  private saved: readonly ActiveInstance[] = [];
+  private active: ActiveInstance | null = null;
+  private notice: LocalNotice | null = null;
+  private readonly root: string;
+  private readonly cloud: RuntimeCloud;
+  private readonly secret: (path: string) => SecretFile;
+  private readonly workerPath: string | undefined;
+  private readonly fileOpener: LocalFileOpener | undefined;
+  private readonly relayCa: string | undefined;
+  private readonly legacyApiOrigin: string | null;
+  private readonly now: () => Date;
 
-  constructor(
-    private readonly root: string,
-    private readonly engineOrigin: string,
-    private readonly cloud: RuntimeCloud,
-    private readonly secret: (path: string) => SecretFile,
-    private readonly workerPath?: string,
-    private readonly fileOpener?: LocalFileOpener,
-    private readonly relay?: RelayEndpoint,
-  ) {}
+  constructor(options: LocalServersOptions) {
+    this.root = options.root;
+    this.cloud = options.cloud;
+    this.secret = options.secret;
+    this.workerPath = options.workerPath;
+    this.fileOpener = options.fileOpener;
+    this.relayCa = options.relayCa;
+    this.legacyApiOrigin = options.legacyApiOrigin ?? null;
+    this.now = options.now ?? (() => new Date());
+  }
 
   get recoveryWarning(): string | null {
     return this.unreadableJournals ? t("Main.local.someUnloadable") : null;
@@ -146,15 +192,227 @@ export class LocalServers {
         journal.phase === "failed" ? t("Main.local.prepInterrupted") : null,
       linked: false,
     };
-    if (this.relay)
-      runtime.sharing = createSharing(runtime, this.relay, this.cloud);
+    this.rebuildSharing(runtime);
     return runtime;
+  }
+
+  private instanceOf(journal: Journal): ActiveInstance | undefined {
+    const bound = journal.instance;
+    return bound
+      ? this.saved.find((instance) => sameInstance(instance, bound))
+      : undefined;
+  }
+
+  private onActive(journal: Journal): boolean {
+    return (
+      !!journal.instance &&
+      !!this.active &&
+      sameInstance(journal.instance, this.active)
+    );
+  }
+
+  private listed(runtime: LocalRuntime): boolean {
+    return !runtime.journal.instance || this.onActive(runtime.journal);
+  }
+
+  private ownInstance(runtime: LocalRuntime): ActiveInstance {
+    if (!runtime.journal.instance)
+      throw new AuthoredError("Main.local.earlierServer");
+    if (!this.active || !this.onActive(runtime.journal))
+      throw new AuthoredError("Main.local.otherInstance");
+    return this.active;
+  }
+
+  private cloudOf(runtime: LocalRuntime): RuntimeCloud {
+    const cloud = this.cloud;
+    const guarded = <
+      K extends Exclude<keyof RuntimeCloud, "publicAddressToken">,
+    >(
+      key: K,
+    ) =>
+      (async (...args: Parameters<RuntimeCloud[K]>) => {
+        this.ownInstance(runtime);
+        return Reflect.apply(cloud[key], cloud, args) as ReturnType<
+          RuntimeCloud[K]
+        >;
+      }) as RuntimeCloud[K];
+    return {
+      authorize: guarded("authorize"),
+      admit: guarded("admit"),
+      enrollment: guarded("enrollment"),
+      link: guarded("link"),
+      extensions: guarded("extensions"),
+      publicAddressToken: async (tenantId, serverId) => {
+        try {
+          this.ownInstance(runtime);
+        } catch {
+          throw new SharingRefused("other_instance");
+        }
+        return cloud.publicAddressToken(tenantId, serverId);
+      },
+    };
+  }
+
+  private relayOf(runtime: LocalRuntime): RelayEndpoint | null {
+    const endpoint = this.instanceOf(runtime.journal)?.relayEndpoint;
+    if (!endpoint) return null;
+    const { host, port } = relayEndpoint(endpoint);
+    return { host, port, ca: this.relayCa };
+  }
+
+  private rebuildSharing(runtime: LocalRuntime): void {
+    const relay = this.relayOf(runtime);
+    const key = relay ? `${relay.host}:${String(relay.port)}` : undefined;
+    if (key === runtime.sharingRelay) return;
+    runtime.sharing?.stop("signed_out");
+    runtime.sharingRelay = key;
+    runtime.sharing = relay
+      ? createSharing(runtime, relay, this.cloudOf(runtime))
+      : undefined;
+    if (runtime.journal.onlineSharing && runtime.frontDoor)
+      runtime.sharing?.start();
+  }
+
+  private occupied(runtime: LocalRuntime): boolean {
+    return (
+      !!runtime.operation ||
+      !!runtime.stopping ||
+      runtime.process.snapshot().running
+    );
+  }
+
+  busy(): boolean {
+    return [...this.runtimes.values()].some((runtime) =>
+      this.occupied(runtime),
+    );
+  }
+
+  inUse(id: string): boolean {
+    return this.occupied(this.find(id));
+  }
+
+  /**
+   * The saved instances and the active profile, in whatever state it is: its servers are listed
+   * and controllable even while it cannot be reached. A server in use keeps its profile active, so
+   * another one is refused until it stops. Then binds an earlier launcher's servers if the instance
+   * that admitted them is now saved.
+   */
+  async bindInstances(
+    saved: readonly ActiveInstance[],
+    activeProfileId: string | null,
+  ): Promise<void> {
+    const active =
+      saved.find((instance) => instance.profileId === activeProfileId) ?? null;
+    if (active?.profileId !== this.active?.profileId && this.busy())
+      throw new AuthoredError("Main.errors.stopServersToSwitch");
+    if (active?.profileId !== this.active?.profileId)
+      log.info("local", "Active instance", {
+        profile: active?.profileId ?? null,
+      });
+    this.saved = saved;
+    this.active = active;
+    await this.adoptEarlierServers();
+    for (const runtime of this.runtimes.values()) this.rebuildSharing(runtime);
+  }
+
+  /**
+   * An earlier launcher's servers were all admitted by the API origin it was built for. They are
+   * bound to the one saved instance at that origin, never to another: the journal is copied aside
+   * first, and nothing else in the server's folder changes. The plugin keeps its engine address and
+   * enrollment.
+   */
+  private async adoptEarlierServers(): Promise<void> {
+    const origin = this.legacyApiOrigin;
+    if (!origin) return;
+    const matches = this.saved.filter(
+      (instance) => instance.apiOrigin === origin,
+    );
+    if (matches.length !== 1) return;
+    const [instance] = matches as [ActiveInstance];
+    let migrated = 0;
+    for (const runtime of this.runtimes.values()) {
+      const j = runtime.journal;
+      if (j.instance) continue;
+      try {
+        await backupV1Journal(this.directory(runtime), this.now());
+        j.v = 2;
+        j.instance = journalInstance(instance);
+        j.bound = "migrated";
+        await this.save(runtime);
+        migrated++;
+        log.info("local", "Earlier server bound to its instance", {
+          runtime: j.id,
+          profile: instance.profileId,
+        });
+      } catch (error) {
+        j.v = 1;
+        delete j.instance;
+        delete j.bound;
+        log.warn("local", "Earlier server not bound; journal kept", {
+          runtime: j.id,
+          error,
+        });
+      }
+    }
+    if (migrated > 0) this.noteMigration(migrated, instance);
+  }
+
+  private noteMigration(count: number, instance: ActiveInstance): void {
+    const host = new URL(instance.panelOrigin).host;
+    this.notice = {
+      host,
+      count: (this.notice?.host === host ? this.notice.count : 0) + count,
+    };
+  }
+
+  localNotice(): LocalNotice | null {
+    return this.notice;
+  }
+
+  dismissNotice(): void {
+    this.notice = null;
   }
 
   private find(id: string): LocalRuntime {
     const runtime = this.runtimes.get(id);
-    if (!runtime) throw new AuthoredError("Main.local.notFound");
+    if (!runtime || !this.listed(runtime))
+      throw new AuthoredError("Main.local.notFound");
     return runtime;
+  }
+
+  bindingOf(id: string): "instance" | "earlier" {
+    return this.find(id).journal.instance ? "instance" : "earlier";
+  }
+
+  /** How many servers belong to instances other than the active one. */
+  elsewhere(): number {
+    return [...this.runtimes.values()].filter(
+      (runtime) => !this.listed(runtime),
+    ).length;
+  }
+
+  boundTo(
+    instance: Pick<ActiveInstance, "instanceId" | "apiOrigin">,
+  ): string[] {
+    return [...this.runtimes.values()]
+      .filter(
+        ({ journal }) =>
+          journal.instance && sameInstance(journal.instance, instance),
+      )
+      .map(({ journal }) => journal.name);
+  }
+
+  /** Forgets the servers whose folder was deleted while they were stopped. */
+  async forgetRemovedServers(): Promise<void> {
+    for (const [id, runtime] of this.runtimes) {
+      if (
+        this.occupied(runtime) ||
+        (await exists(join(this.directory(runtime), JOURNAL_FILE)))
+      )
+        continue;
+      this.runtimes.delete(id);
+      log.info("local", "Server folder removed; forgotten", { runtime: id });
+    }
   }
 
   private directory(runtime: LocalRuntime) {
@@ -216,6 +474,8 @@ export class LocalServers {
   async setOnlineSharing(id: string, enabled: boolean): Promise<void> {
     const runtime = this.find(id);
     const sharing = runtime.sharing;
+    if (!this.ownInstance(runtime).relayEndpoint)
+      throw new AuthoredError("Main.local.sharingNotOffered");
     if (!runtime.journal.serverId || !sharing)
       throw new AuthoredError("Main.local.finishInstallToShare");
     runtime.journal.onlineSharing = enabled;
@@ -250,15 +510,28 @@ export class LocalServers {
     runtime.process.sendCommand(command);
   }
 
-  views(tenantIds: readonly string[]): LocalServerView[] {
+  /**
+   * The active instance's servers, only those of `tenantIds` when it is given, and every earlier
+   * launcher's server. A server in use is always listed: it stays stoppable whatever the account
+   * administers.
+   */
+  views(tenantIds: readonly string[] | null): LocalServerView[] {
     const lan = lanIPv4(networkInterfaces());
     return [...this.runtimes.values()]
-      .filter((runtime) => tenantIds.includes(runtime.journal.tenantId))
+      .filter(
+        (runtime) =>
+          this.listed(runtime) &&
+          (!runtime.journal.instance ||
+            tenantIds === null ||
+            tenantIds.includes(runtime.journal.tenantId) ||
+            this.occupied(runtime)),
+      )
       .map((runtime) => {
         const j = runtime.journal;
         const paper = runtime.process.snapshot();
         return {
           id: j.id,
+          earlier: !j.instance,
           serverId: j.serverId,
           name: j.name,
           minecraftVersion: j.target.minecraftVersion,
@@ -326,10 +599,14 @@ export class LocalServers {
     const { eulaAccepted } = input as { eulaAccepted: boolean };
     if (!UUID.test(input.requestId) || !eulaAccepted)
       throw new AuthoredError("Main.local.acceptEula");
+    const instance = this.active;
+    if (!instance) throw new AuthoredError("Main.errors.noInstance");
     await this.preflight(input.ramMb, input.requestId);
     const journal: Journal = {
-      v: 1,
+      v: 2,
       id: input.requestId,
+      instance: journalInstance(instance),
+      bound: "admitted",
       tenantId,
       serverId: null,
       name: input.name,
@@ -348,6 +625,8 @@ export class LocalServers {
 
   resume(id: string) {
     const runtime = this.find(id);
+    this.ownInstance(runtime);
+    if (this.startsHeld) throw new AuthoredError("Main.errors.accountChanging");
     if (this.closing || runtime.operation || runtime.stopping) return;
     runtime.abort = new AbortController();
     runtime.message = null;
@@ -389,6 +668,8 @@ export class LocalServers {
 
   requestControl(id: string, action: "stop" | "restart") {
     const runtime = this.find(id);
+    if (action === "restart" && !runtime.journal.instance)
+      throw new AuthoredError("Main.local.earlierServer");
     this.forServer(runtime, () => {
       void (action === "stop" ? this.stop(id, "user") : this.restart(id)).catch(
         (error: unknown) => {
@@ -435,6 +716,10 @@ export class LocalServers {
     return runtime.stopping;
   }
 
+  holdStarts(held: boolean) {
+    this.startsHeld = held;
+  }
+
   async restart(id: string) {
     await this.stop(id, "restart");
     this.resume(id);
@@ -478,7 +763,7 @@ export class LocalServers {
       directory: this.directory(runtime),
       journal: runtime.journal,
       ports: this.ports,
-      engineOrigin: this.engineOrigin,
+      engineOrigin: this.ownInstance(runtime).apiOrigin,
       save: () => this.save(runtime),
     });
   }
@@ -533,11 +818,12 @@ export class LocalServers {
 
   private async prepare(runtime: LocalRuntime, signal: AbortSignal) {
     const j = runtime.journal;
-    await this.cloud.authorize(j.tenantId, j.complete);
+    const cloud = this.cloudOf(runtime);
+    await cloud.authorize(j.tenantId, j.complete);
     if (!j.serverId) {
       await this.phase(runtime, "admitting", signal);
       j.serverId = (
-        await this.cloud.admit(j.tenantId, {
+        await cloud.admit(j.tenantId, {
           name: j.name,
           declaredMinecraftVersion: j.target.minecraftVersion,
           type: "PRIVATE",
@@ -557,7 +843,7 @@ export class LocalServers {
       await this.configure(runtime);
       j.runtimeInstalled = true;
       await this.save(runtime);
-      await this.cloud.authorize(j.tenantId, j.complete);
+      await cloud.authorize(j.tenantId, j.complete);
       await this.phase(runtime, "starting", signal);
       signal.throwIfAborted();
       await this.startPaper(runtime, java);
@@ -571,7 +857,8 @@ export class LocalServers {
       journal: j,
       directory: this.directory(runtime),
       paper: runtime.process,
-      cloud: this.cloud,
+      cloud,
+      instance: () => this.ownInstance(runtime),
       secret: this.secret,
       signal,
       setPhase: (phase) => this.phase(runtime, phase, signal),
@@ -586,7 +873,7 @@ export class LocalServers {
           this.javaDirectory(artifacts),
           signal,
         );
-        await this.cloud.authorize(j.tenantId, j.complete);
+        await cloud.authorize(j.tenantId, j.complete);
         await this.configure(runtime);
         signal.throwIfAborted();
         await this.startPaper(runtime, java);

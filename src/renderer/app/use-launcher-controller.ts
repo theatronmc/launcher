@@ -33,10 +33,22 @@ const initialState = (): LauncherState => ({
   selectedTenantId: null,
   totalServers: 0,
   localServers: [],
+  localElsewhere: 0,
+  localNotice: null,
   localOptions: null,
   localConsole: null,
   connection: "connected",
+  profiles: [],
+  activeProfileId: null,
+  defaultInstance: null,
+  profilesWarning: null,
 });
+
+const SWITCHES_INSTANCE = new Set<LauncherCommand["kind"]>([
+  "addProfile",
+  "selectProfile",
+  "removeProfile",
+]);
 
 export function useLauncherController() {
   const { play } = useSound();
@@ -48,6 +60,8 @@ export function useLauncherController() {
   const [state, setState] = useState(initialState);
   const stateRef = useRef(state);
   const [busy, setBusy] = useState(true);
+  /** The first state from main has arrived: until then nothing is known about instances. */
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(true);
   const [oauthPending, setOauthPending] = useState(false);
   const [message, setMessage] = useState<Feedback | null>(null);
@@ -76,11 +90,17 @@ export function useLauncherController() {
     [],
   );
 
+  /** A server page closes once its server is no longer listed, signed in or not. */
   const commit = useCallback(
     (next: LauncherState) => {
       stateRef.current = next;
       setState(next);
-      if (!next.user) navigate({ page: "fleet" });
+      const route = navigationRef.current;
+      if (
+        route.page === "server" &&
+        !next.localServers.some((local) => local.id === route.runtimeId)
+      )
+        navigate({ page: "fleet" });
     },
     [navigate],
   );
@@ -166,7 +186,11 @@ export function useLauncherController() {
       const version = ++generation.current;
       setBusy(true);
       setOauthPending(command.kind === "loginBrowser");
-      if (command.kind === "logout" || command.kind === "loginBrowser") {
+      if (
+        command.kind === "logout" ||
+        command.kind === "loginBrowser" ||
+        SWITCHES_INSTANCE.has(command.kind)
+      ) {
         navigate({ page: "fleet" });
         if (command.kind === "logout") commit(initialState());
       }
@@ -229,14 +253,17 @@ export function useLauncherController() {
   useEffect(() => {
     mounted.current = true;
     void fetchSnapshot(false).finally(() => {
-      if (mounted.current && !foreground.current) setBusy(false);
+      if (!mounted.current) return;
+      setLoaded(true);
+      if (!foreground.current) setBusy(false);
     });
     const cloudTimer = setInterval(() => {
       if (stateRef.current.user && document.visibilityState === "visible")
         void refresh();
     }, CLOUD_REFRESH_MS);
     const localTimer = setInterval(() => {
-      if (stateRef.current.user) void refresh(true);
+      const current = stateRef.current;
+      if (current.user || current.localServers.length > 0) void refresh(true);
     }, LOCAL_REFRESH_MS);
     return () => {
       mounted.current = false;
@@ -261,6 +288,7 @@ export function useLauncherController() {
 
   return {
     state,
+    loaded,
     busy,
     refreshing,
     oauthPending,

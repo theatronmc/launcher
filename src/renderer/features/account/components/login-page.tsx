@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import type { InstanceProfileView } from "launcher/shared/ipc.ts";
 import { ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import wordmark from "launcher/renderer/assets/theatron-wordmark.webp";
+import { BrandHero } from "launcher/renderer/components/brand-hero.tsx";
 import { Button } from "launcher/renderer/components/ui/button.tsx";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
@@ -17,16 +19,24 @@ const STEPS = [
  * form cannot, and hands the launcher a one-time code on its loopback.
  */
 export function LoginPage({
+  instance,
+  onSwitchInstance,
   busy,
   oauthPending,
   feedback,
+  notice,
   message,
   invokeLocked,
   onCancel,
 }: {
+  /** Where the browser will sign in; null until the first state arrives. */
+  instance: InstanceProfileView | null;
+  onSwitchInstance: () => void;
   busy: boolean;
   oauthPending: boolean;
   feedback: ReactNode;
+  /** This computer's servers, reachable without signing in. */
+  notice?: ReactNode;
   message: string | null;
   invokeLocked: InvokeLocked;
   onCancel: () => void;
@@ -34,20 +44,7 @@ export function LoginPage({
   const { t } = useLauncherIntl();
   return (
     <main className="min-h-screen grid lg:grid-cols-2">
-      <section className="hidden lg:grid grid-rows-[auto_1fr] bg-surface px-14 py-12">
-        <img src={wordmark} alt="Theatron" className="w-48" />
-        <div className="space-y-6 max-w-md self-center">
-          <span className="text-primary text-sm font-medium">
-            THEATRON LAUNCHER
-          </span>
-          <h1 className="text-5xl font-semibold tracking-tight leading-tight">
-            {t("Login.headline")}
-          </h1>
-          <p className="text-muted-foreground text-lg leading-relaxed">
-            {t("Login.subline")}
-          </p>
-        </div>
-      </section>
+      <BrandHero headline={t("Login.headline")} subline={t("Login.subline")} />
       <section className="flex flex-col justify-center px-10 py-12 lg:px-20">
         <div className="w-full max-w-md mx-auto">
           <img src={wordmark} alt="Theatron" className="w-40 mb-12 lg:hidden" />
@@ -60,8 +57,29 @@ export function LoginPage({
           <p className="mt-3 text-muted-foreground leading-relaxed">
             {t("Login.browserNotice")}
           </p>
+          {instance && (
+            <div className="mt-6 flex items-center justify-between gap-3 rounded-[20px] bg-surface px-4 py-3">
+              <p
+                className="min-w-0 truncate text-sm"
+                title={instance.panelOrigin}
+              >
+                {t("Instance.destination", { origin: instance.panelOrigin })}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0"
+                disabled={busy || oauthPending}
+                onClick={onSwitchInstance}
+              >
+                {t("Instance.switch")}
+              </Button>
+            </div>
+          )}
 
           {feedback && <div className="mt-6">{feedback}</div>}
+          {notice && <div className="mt-6">{notice}</div>}
 
           {oauthPending ? (
             <div role="status" className="mt-8 rounded-[28px] bg-surface p-6">

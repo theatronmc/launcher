@@ -24,6 +24,11 @@ import {
   errorMessage,
   TransportError,
 } from "launcher/main/account/api-errors.ts";
+import {
+  controlLocally,
+  isLocalControl,
+  listedConsole,
+} from "launcher/main/account/local-control.ts";
 import type { LocalServersPort } from "launcher/main/account/local-servers-port.ts";
 import {
   OAuthCancelled,
@@ -41,7 +46,8 @@ export interface LanguageHooks {
 }
 
 export interface LauncherClientOptions {
-  config: { apiOrigin: string; webOrigin: string };
+  /** The one instance this client talks to: its API, and its panel for the browser. */
+  config: { apiOrigin: string; panelOrigin: string };
   store: SessionStore;
   /** Turns whatever crossed the IPC boundary into a command, or throws. */
   parseCommand: (input: unknown) => LauncherCommand;
@@ -53,6 +59,7 @@ export interface LauncherClientOptions {
 
 const LOCAL_COMMANDS = new Set<LauncherCommand["kind"]>([
   "localState",
+  "dismissLocalNotice",
   "consoleState",
   "localSettings",
   "updateLocalSettings",
@@ -78,10 +85,13 @@ interface CommandOutput {
   settings?: LocalServerSettings;
 }
 
-/** One account authority in main. Serialized operations make refresh rotation and logout race-free. */
+/**
+ * One account authority in main, for one instance. Serialized operations make refresh rotation and
+ * logout race-free. Switching instance closes it and builds another.
+ */
 export class LauncherClient {
   private readonly session: AccountSession;
-  private readonly webOrigin: string;
+  private readonly panelOrigin: string;
   private readonly parseCommand: LauncherClientOptions["parseCommand"];
   private readonly openExternal: LauncherClientOptions["openExternal"];
   private readonly oauth: LauncherClientOptions["oauth"];
@@ -94,13 +104,14 @@ export class LauncherClient {
   private sessionEpoch = 0;
   private authEpoch = 0;
   private local: LocalServersPort | null = null;
+  private closed = false;
 
   constructor(options: LauncherClientOptions) {
     this.parseCommand = options.parseCommand;
     this.openExternal = options.openExternal;
     this.oauth = options.oauth;
     this.languageHooks = options.languageHooks ?? {};
-    this.webOrigin = configuredOrigin(options.config.webOrigin);
+    this.panelOrigin = configuredOrigin(options.config.panelOrigin);
     this.session = new AccountSession({
       apiOrigin: options.config.apiOrigin,
       store: options.store,
@@ -136,23 +147,39 @@ export class LauncherClient {
     this.local = local;
   }
 
+  /**
+   * Leaves this instance: a pending browser sign-in and every request in flight are cancelled and
+   * the tokens held in memory dropped. The stored session stays. Resolves once nothing queued can
+   * still reach the instance.
+   */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.authEpoch++;
+    this.sessionEpoch++;
+    this.oauth?.cancel();
+    this.session.close();
+    await Promise.all([this.queue, this.localQueue]);
+  }
+
+  /** What the renderer would see now, without asking the instance anything. */
+  currentState(): LauncherState {
+    return this.snapshot();
+  }
+
   private snapshot(): LauncherState {
     const admins = this.state.user
       ? this.state.tenants.filter(isTenantAdmin).map((tenant) => tenant.id)
-      : [];
+      : null;
+    const localServers = this.local?.views(admins) ?? [];
     return structuredClone({
       ...this.state,
       language: this.syncLanguage(),
-      localConsole:
-        this.state.localConsole &&
-        this.local &&
-        admins.includes(this.local.tenantOf(this.state.localConsole.runtimeId))
-          ? this.state.localConsole
-          : null,
-      localServers: this.local?.views(admins) ?? [],
-      localRecoveryWarning: this.state.user
-        ? (this.local?.recoveryWarning ?? null)
-        : null,
+      localConsole: listedConsole(this.state.localConsole, localServers),
+      localServers,
+      localElsewhere: this.local?.elsewhere() ?? 0,
+      localNotice: this.local?.localNotice() ?? null,
+      localRecoveryWarning: this.local?.recoveryWarning ?? null,
     });
   }
 
@@ -166,6 +193,24 @@ export class LauncherClient {
       )
     )
       throw new ApiError(403);
+  }
+
+  private assertLocalControl(runtimeId: string) {
+    const local = this.requireLocal();
+    if (
+      local.bindingOf(runtimeId) === "earlier" ||
+      !this.state.user ||
+      local.inUse(runtimeId)
+    )
+      return;
+    this.assertLocalAuthority(local.tenantOf(runtimeId));
+  }
+
+  private assertInstanceControl(runtimeId: string) {
+    const local = this.requireLocal();
+    if (local.bindingOf(runtimeId) !== "instance")
+      throw new AuthoredError("Main.local.earlierServer");
+    this.assertLocalAuthority(local.tenantOf(runtimeId));
   }
 
   private async authorizeRuntime(tenantId: string, allowOffline = false) {
@@ -290,6 +335,10 @@ export class LauncherClient {
         state: this.snapshot(),
       });
     }
+    return this.run(command);
+  }
+
+  run(command: LauncherCommand): Promise<LauncherResult> {
     if (command.kind === "cancelOAuth") {
       log.info("auth", "Sign-in cancelled by the user");
       this.authEpoch++;
@@ -316,21 +365,34 @@ export class LauncherClient {
     const run = (local ? this.localQueue : this.queue).then(
       async (): Promise<LauncherResult> => {
         this.syncLanguage();
+        if (this.closed)
+          return {
+            ok: false,
+            message: t("Main.errors.accountChanging"),
+            state: this.snapshot(),
+          };
         const polled = TIMER_POLLED.has(command.kind);
         const runtimeId =
           "runtimeId" in command ? command.runtimeId : undefined;
         const started = Date.now();
         try {
-          if (local && (this.authChanging || epoch !== this.sessionEpoch))
+          // Signed out, or for a server in use, local control rests on the journal alone, so a
+          // sign-in in progress does not hold up a Stop.
+          const accountBound = () =>
+            !isLocalControl(command) ||
+            (this.state.user !== null && !this.serverInUse(runtimeId));
+          const changed = () =>
+            this.authChanging > 0 || epoch !== this.sessionEpoch;
+          if (local && accountBound() && changed())
             throw new AuthoredError("Main.errors.accountChanging");
           const extra = await this.execute(command);
           if (local) {
-            if (epoch !== this.sessionEpoch || this.authChanging)
+            if (accountBound() && changed())
               throw new AuthoredError("Main.errors.accountChanged");
-            if ("runtimeId" in command)
-              this.assertLocalAuthority(
-                this.requireLocal().tenantOf(command.runtimeId),
-              );
+            if (runtimeId !== undefined && accountBound()) {
+              if (isLocalControl(command)) this.assertLocalControl(runtimeId);
+              else this.assertInstanceControl(runtimeId);
+            }
           }
           if (polled)
             log.recovered(`command:${command.kind}`, () => {
@@ -381,6 +443,10 @@ export class LauncherClient {
     return run;
   }
 
+  private serverInUse(runtimeId: string | undefined): boolean {
+    return runtimeId !== undefined && !!this.local?.inUse(runtimeId);
+  }
+
   private requireLocal(): LocalServersPort {
     if (!this.local) throw new ApiError(404);
     return this.local;
@@ -389,48 +455,21 @@ export class LauncherClient {
   private async execute(
     command: LauncherCommand,
   ): Promise<CommandOutput | undefined> {
+    if (isLocalControl(command)) {
+      if ("runtimeId" in command) {
+        const consoleCommand =
+          command.kind === "consoleState" || command.kind === "sendCommand";
+        if (consoleCommand) this.state.localConsole = null;
+        this.assertLocalControl(command.runtimeId);
+      }
+      const { console, ...output } = await controlLocally(
+        this.requireLocal(),
+        command,
+      );
+      if (console) this.state.localConsole = console;
+      return output;
+    }
     switch (command.kind) {
-      case "localState":
-        return;
-      case "listLocalDirectory":
-      case "openLocalFile":
-      case "revealLocalPath": {
-        const local = this.requireLocal();
-        await this.authorizeRuntime(local.tenantOf(command.runtimeId), true);
-        const filesystem = local.filesystem(command.runtimeId);
-        if (command.kind === "listLocalDirectory")
-          return {
-            directory: await filesystem.list(command.runtimeId, command.path),
-          };
-        await filesystem.open(command.path, command.kind === "revealLocalPath");
-        return;
-      }
-      case "localSettings":
-      case "updateLocalSettings": {
-        const local = this.requireLocal();
-        await this.authorizeRuntime(local.tenantOf(command.runtimeId), true);
-        if (command.kind === "localSettings")
-          return { settings: await local.settings(command.runtimeId) };
-        return {
-          settings: await local.updateSettings(
-            command.runtimeId,
-            command.settings,
-          ),
-        };
-      }
-      case "consoleState":
-      case "sendCommand": {
-        this.state.localConsole = null;
-        const local = this.requireLocal();
-        await this.authorizeRuntime(local.tenantOf(command.runtimeId), true);
-        if (command.kind === "sendCommand")
-          local.sendCommand(command.runtimeId, command.input);
-        this.state.localConsole = {
-          runtimeId: command.runtimeId,
-          ...local.consoleState(command.runtimeId),
-        };
-        return;
-      }
       case "localOptions":
       case "createLocal":
         return this.executeLocalCatalog(command);
@@ -438,21 +477,14 @@ export class LauncherClient {
         return this.setBedrockSupport(command);
       case "setOnlineSharing": {
         const local = this.requireLocal();
-        await this.authorizeRuntime(local.tenantOf(command.runtimeId), true);
+        this.assertInstanceControl(command.runtimeId);
         await local.setOnlineSharing(command.runtimeId, command.enabled);
         return;
       }
-      case "resumeLocal":
-      case "stopLocal":
-      case "restartLocal": {
+      case "resumeLocal": {
         const local = this.requireLocal();
-        await this.authorizeRuntime(local.tenantOf(command.runtimeId), true);
-        if (command.kind === "resumeLocal") local.resume(command.runtimeId);
-        else
-          local.requestControl(
-            command.runtimeId,
-            command.kind === "stopLocal" ? "stop" : "restart",
-          );
+        this.assertInstanceControl(command.runtimeId);
+        local.resume(command.runtimeId);
         return;
       }
       case "cancelOAuth":
@@ -548,7 +580,7 @@ export class LauncherClient {
     await this.session.forget();
     if (epoch !== this.authEpoch)
       throw new OAuthCancelled("Main.oauth.cancelled");
-    const grant = await oauth.authorizeInBrowser(this.webOrigin);
+    const grant = await oauth.authorizeInBrowser(this.panelOrigin);
     if (epoch !== this.authEpoch)
       throw new OAuthCancelled("Main.oauth.cancelled");
     const tokens = await this.session.exchangeGrant(grant);
@@ -580,7 +612,7 @@ export class LauncherClient {
     }
     if (!this.state.user) throw new ApiError(401);
     await this.openExternal(
-      `${this.webOrigin}${page === "servers" ? "/workspace/servers" : "/workspace/account"}`,
+      `${this.panelOrigin}${page === "servers" ? "/workspace/servers" : "/workspace/account"}`,
     );
   }
 
@@ -604,10 +636,13 @@ export class LauncherClient {
     if (command.kind === "openServer") {
       const owned = this.local
         ?.views(this.state.tenants.map((tenant) => tenant.id))
-        .find((runtime) => runtime.serverId === command.serverId);
+        .find(
+          (runtime) =>
+            !runtime.earlier && runtime.serverId === command.serverId,
+        );
       if (owned && this.local) {
         await this.authorizeRuntime(this.local.tenantOf(owned.id), true);
-        await this.openExternal(serverUrl(this.webOrigin, command.serverId));
+        await this.openExternal(serverUrl(this.panelOrigin, command.serverId));
         return;
       }
       const tenantId = this.state.selectedTenantId;
@@ -618,7 +653,7 @@ export class LauncherClient {
         !this.state.servers.some((server) => server.id === command.serverId)
       )
         throw new ApiError(404);
-      await this.openExternal(serverUrl(this.webOrigin, command.serverId));
+      await this.openExternal(serverUrl(this.panelOrigin, command.serverId));
       return;
     }
     try {

@@ -12,7 +12,10 @@ import {
   type ApiRequest,
 } from "launcher/main/account/api-transport.ts";
 import type { OAuthGrant } from "launcher/main/account/native-oauth.ts";
-import type { SessionStore } from "launcher/main/account/session-store.ts";
+import type {
+  SavedSession,
+  SessionStore,
+} from "launcher/main/account/session-store.ts";
 import {
   fetchFleet,
   fetchTenants,
@@ -39,9 +42,15 @@ export const emptyState = (): LauncherState => ({
   servers: [],
   totalServers: 0,
   localServers: [],
+  localElsewhere: 0,
+  localNotice: null,
   localOptions: null,
   localConsole: null,
   connection: "connected",
+  profiles: [],
+  activeProfileId: null,
+  defaultInstance: null,
+  profilesWarning: null,
 });
 
 /**
@@ -99,6 +108,18 @@ export class AccountSession {
     this.state.selectedTenantId = null;
   }
 
+  /**
+   * Leaves the instance without signing out: the stored session stays for the next time, the
+   * tokens and account held in memory go, and nothing more is sent.
+   */
+  close(): void {
+    this.api.close();
+    this.state = emptyState();
+    this.accountLocale = null;
+    this.localeUnset = false;
+    this.restored = true;
+  }
+
   async forget(): Promise<void> {
     this.onForget();
     this.api.tokens = null;
@@ -119,6 +140,7 @@ export class AccountSession {
     this.api.tokens = tokens;
     try {
       await this.store.write({
+        apiOrigin: this.api.origin,
         refreshToken: tokens.refreshToken,
         tenantId: this.state.selectedTenantId,
         locale: this.accountLocale,
@@ -179,10 +201,22 @@ export class AccountSession {
     return tokens;
   }
 
+  /** The stored session if this instance's API issued it; one issued elsewhere is set aside unused. */
+  private async readSession(): Promise<SavedSession | null> {
+    const saved = await this.store.read();
+    if (!saved || saved.apiOrigin === this.api.origin) return saved;
+    await this.store.setAside();
+    log.warn(
+      "auth",
+      "Stored session was issued by another API origin; set aside, sign in again",
+    );
+    return null;
+  }
+
   /** Forgets the session locally, then ends it on the instance. */
   async signOut(): Promise<void> {
     const token =
-      this.tokens?.refreshToken ?? (await this.store.read())?.refreshToken;
+      this.tokens?.refreshToken ?? (await this.readSession())?.refreshToken;
     await this.forget();
     if (token) await this.revoke(token);
   }
@@ -292,7 +326,7 @@ export class AccountSession {
   /** Reads the stored session once; an unreachable instance falls back to the stored authority. */
   async restore(): Promise<void> {
     if (this.restored) return;
-    const saved = await this.store.read();
+    const saved = await this.readSession();
     if (!saved) {
       this.restored = true;
       return;

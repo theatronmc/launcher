@@ -13,11 +13,17 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { IPC_CHANNEL, SYSTEM_LANGUAGES_CHANNEL } from "launcher/shared/ipc.ts";
 import { LauncherClient } from "launcher/main/account/launcher-client.ts";
+import { LauncherHost } from "launcher/main/app/launcher-host.ts";
+import { endStoredSession } from "launcher/main/account/end-stored-session.ts";
 import { NativeOAuth } from "launcher/main/account/native-oauth.ts";
-import { sessionStore } from "launcher/main/account/session-store.ts";
+import {
+  moveLegacySession,
+  sessionStore,
+} from "launcher/main/account/session-store.ts";
 import { parseCommand } from "launcher/main/app/command.ts";
 import { loadLauncherConfig } from "launcher/main/app/launcher-config.ts";
 import { buildMenus } from "launcher/main/app/menus.ts";
+import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
 import {
   isTrustedSender,
   permissionGranted,
@@ -92,51 +98,80 @@ function start(): void {
     .then(async () => {
       const mainDirectory = join(app.getAppPath(), "dist/main");
       const config = await loadLauncherConfig(mainDirectory, app.isPackaged);
+      const userData = app.getPath("userData");
       log.info("launcher", "Configured", {
-        api: config.apiOrigin,
-        web: config.webOrigin,
-        relay: config.relay.text,
-        freeDiskMb: await freeDiskMb(app.getPath("userData")).catch(() => null),
+        defaultInstance: config.defaultInstance,
+        freeDiskMb: await freeDiskMb(userData).catch(() => null),
       });
-      const oauth = new NativeOAuth(config.apiOrigin, (url) =>
-        shell.openExternal(url),
-      );
-      app.on("before-quit", () => {
-        oauth.cancel();
-      });
-      const client = new LauncherClient({
-        config,
-        store: sessionStore(app.getPath("userData")),
-        parseCommand,
-        openExternal: (url) => shell.openExternal(url),
-        oauth,
-        languageHooks: {
-          system: () => app.getPreferredSystemLanguages(),
-          changed: menus,
+      const legacySessionFile = join(userData, "session.enc");
+      const profiles = new InstanceProfiles({
+        directory: userData,
+        legacySession: {
+          file: legacySessionFile,
+          defaultInstance: config.defaultInstance,
+          apiOrigin: config.legacyApiOrigin,
+          moveTo: (directory, apiOrigin) =>
+            moveLegacySession(
+              secretFile(legacySessionFile),
+              sessionStore(directory, secretFile),
+              apiOrigin,
+            ),
         },
       });
+      const openExternal = (url: string) => shell.openExternal(url);
+      const languageHooks = {
+        system: () => app.getPreferredSystemLanguages(),
+        changed: menus,
+      };
+      const host = new LauncherHost({
+        profiles,
+        parseCommand,
+        defaultInstance: config.defaultInstance,
+        languageHooks,
+        endSession: (profile) =>
+          endStoredSession(
+            sessionStore(profiles.directoryOf(profile.id), secretFile),
+            profile.apiOrigin,
+          ),
+        createClient: (profile) =>
+          new LauncherClient({
+            config: {
+              apiOrigin: profile.apiOrigin,
+              panelOrigin: profile.panelOrigin,
+            },
+            store: sessionStore(profiles.directoryOf(profile.id), secretFile),
+            parseCommand,
+            openExternal,
+            oauth: new NativeOAuth(profile.apiOrigin, openExternal),
+            languageHooks,
+          }),
+      });
+      app.on("before-quit", () => {
+        host.cancelSignIn();
+      });
       // Before anyone signs in the launcher speaks the system's language.
-      setMainLanguage(client.language());
-      const local = new LocalServers(
-        join(app.getPath("userData"), "local-servers"),
-        config.apiOrigin,
-        client.runtimeCloud(),
-        secretFile,
-        join(mainDirectory, "paper-worker.cjs"),
-        {
+      setMainLanguage(host.language());
+      void host.initialize();
+      const local = new LocalServers({
+        root: join(userData, "local-servers"),
+        cloud: host.runtimeCloud(),
+        secret: secretFile,
+        workerPath: join(mainDirectory, "paper-worker.cjs"),
+        fileOpener: {
           openPath: (path) => shell.openPath(path),
           showItemInFolder: (path) => {
             shell.showItemInFolder(path);
           },
         },
-        {
-          host: config.relay.host,
-          port: config.relay.port,
-          ca: config.relayCa,
-        },
-      );
+        relayCa: config.relayCa,
+        legacyApiOrigin: config.legacyApiOrigin,
+      });
       await local.initialize();
-      client.attachLocalServers(local);
+      void host.attachLocalServers(local).catch((error: unknown) => {
+        log.error("local", "Local servers not bound to the instances", {
+          error,
+        });
+      });
 
       let exiting = false;
       let stopping = false;
@@ -232,7 +267,7 @@ function start(): void {
           });
           throw new Error("Untrusted launcher IPC sender");
         }
-        return client.invoke(command);
+        return host.invoke(command);
       });
       // Read synchronously by the preload, so the first paint already speaks the right language.
       ipcMain.on(SYSTEM_LANGUAGES_CHANNEL, (event) => {

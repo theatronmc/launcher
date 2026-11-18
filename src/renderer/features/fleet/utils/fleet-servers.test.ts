@@ -16,6 +16,7 @@ const server: LauncherServer = {
 function local(running: boolean, paperReady: boolean): LocalServerView {
   return {
     id: "r1",
+    earlier: false,
     serverId: "s1",
     name: "Survival",
     minecraftVersion: "1.21.8",

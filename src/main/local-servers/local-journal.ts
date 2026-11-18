@@ -1,19 +1,53 @@
-import { access, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  access,
+  copyFile,
+  readdir,
+  readFile,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import type { LocalPhase } from "launcher/shared/local-servers.ts";
 import { isRecord, isString } from "launcher/shared/core/guards.ts";
 import { AuthoredError } from "launcher/main/platform/authored-error.ts";
 import { log } from "launcher/main/platform/logger.ts";
+import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import type { RuntimeArtifacts } from "launcher/main/paper/artifacts.ts";
 
 export const UUID =
   /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
-/** One journal per creation request: everything the launcher must remember about a local server. */
+const FINGERPRINT = /^[\da-f]{64}$/;
+
+/** The instance a server was admitted by, as its discovery document named it then. */
+export interface JournalInstance {
+  instanceId: string;
+  apiOrigin: string;
+  panelOrigin: string;
+  rootFingerprint: string | null;
+}
+
+export function journalInstance(instance: ActiveInstance): JournalInstance {
+  return {
+    instanceId: instance.instanceId,
+    apiOrigin: instance.apiOrigin,
+    panelOrigin: instance.panelOrigin,
+    rootFingerprint: instance.rootFingerprint,
+  };
+}
+
+/**
+ * One journal per creation request: everything the launcher must remember about a local server.
+ * Version 1, written by launchers built for one instance, names no instance; version 2 names the
+ * one the server belongs to, and whether it was admitted there or bound to it on upgrade.
+ */
 export interface Journal {
-  v: 1;
+  v: 1 | 2;
   id: string;
+  instance?: JournalInstance;
+  bound?: "admitted" | "migrated";
   tenantId: string;
   serverId: string | null;
   name: string;
@@ -34,6 +68,7 @@ export interface Journal {
 }
 
 export const JOURNAL_FILE = "launcher.json";
+const V1_BACKUP_PREFIX = `${JOURNAL_FILE}.v1-backup-`;
 
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -68,10 +103,34 @@ function validPort(port: unknown): boolean {
   );
 }
 
+function isJournalInstance(value: unknown): value is JournalInstance {
+  return (
+    isRecord(value) &&
+    isString(value.instanceId) &&
+    UUID.test(value.instanceId) &&
+    isString(value.apiOrigin) &&
+    !!value.apiOrigin &&
+    isString(value.panelOrigin) &&
+    !!value.panelOrigin &&
+    (value.rootFingerprint === null ||
+      (isString(value.rootFingerprint) &&
+        FINGERPRINT.test(value.rootFingerprint)))
+  );
+}
+
+function hasVersion(value: Record<string, unknown>): boolean {
+  if (value.v === 1) return true;
+  return (
+    value.v === 2 &&
+    isJournalInstance(value.instance) &&
+    (value.bound === "admitted" || value.bound === "migrated")
+  );
+}
+
 function isJournal(value: unknown, folder: string): value is Journal {
   return (
     isRecord(value) &&
-    value.v === 1 &&
+    hasVersion(value) &&
     value.id === folder &&
     isString(value.tenantId) &&
     UUID.test(value.tenantId) &&
@@ -110,6 +169,10 @@ export async function loadJournals(
       ) as Journal | null;
       if (!isJournal(journal, entry.name))
         throw new AuthoredError("Main.local.journalInvalid");
+      if (journal.v === 1) {
+        delete journal.instance;
+        delete journal.bound;
+      }
       journal.phase = journal.complete ? "stopped" : "failed";
       journals.push(journal);
     } catch (error) {
@@ -121,4 +184,26 @@ export async function loadJournals(
     }
   }
   return { journals, unreadable };
+}
+
+/**
+ * Copies a version 1 journal beside itself before it is first written as version 2, so an earlier
+ * launcher can be given it back. One copy per server: an existing one is never replaced.
+ */
+export async function backupV1Journal(
+  directory: string,
+  now = new Date(),
+): Promise<void> {
+  if (
+    (await readdir(directory)).some((name) => name.startsWith(V1_BACKUP_PREFIX))
+  )
+    return;
+  await copyFile(
+    join(directory, JOURNAL_FILE),
+    join(
+      directory,
+      `${V1_BACKUP_PREFIX}${now.toISOString().replace(/[:.]/g, "-")}`,
+    ),
+    constants.COPYFILE_EXCL,
+  );
 }

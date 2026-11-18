@@ -21,6 +21,7 @@ import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { minecraftClient } from "launcher-test/fixtures/minecraft-client.ts";
+import { testInstance } from "launcher-test/fixtures/active-instance.ts";
 
 interface PluginTarget {
   name: string;
@@ -115,19 +116,19 @@ describe.skipIf(!enabled)("a clean local server on real Paper", () => {
         link: never("Link must not be queried without enrollment"),
         publicAddressToken: never("Online Sharing is off in this rehearsal"),
       };
-      const manager = new LocalServers(
-        join(output, "servers"),
-        "http://127.0.0.1:1",
+      const instance = testInstance("http://127.0.0.1:1");
+      const manager = new LocalServers({
+        root: join(output, "servers"),
         cloud,
-        () => ({
+        secret: () => ({
           read: () => Promise.resolve(null),
           write: never("No token issued by this fixture"),
           clear: () => Promise.resolve(),
         }),
-        fileURLToPath(
+        workerPath: fileURLToPath(
           new URL("../src/main/paper/paper-worker.ts", import.meta.url),
         ),
-      );
+      });
       const evidence: Record<string, unknown> = {
         qualification:
           "clean Paper and failure retention only; enrollment/provider convergence unproven",
@@ -138,6 +139,7 @@ describe.skipIf(!enabled)("a clean local server on real Paper", () => {
       };
       try {
         await manager.initialize();
+        await manager.bindInstances([instance], instance.profileId);
         await manager.create(
           tenantId,
           {

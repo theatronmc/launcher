@@ -34,8 +34,8 @@ export class NativeOAuth {
    * the browser. The page asks the engine for a code bound to this attempt's PKCE challenge and
    * sends it to the same loopback listener.
    */
-  authorizeInBrowser(webOrigin: string): Promise<OAuthGrant> {
-    const origin = configuredOrigin(webOrigin);
+  authorizeInBrowser(panelOrigin: string): Promise<OAuthGrant> {
+    const origin = configuredOrigin(panelOrigin);
     return this.run(origin, (query) => {
       const start = new URL("/login", origin);
       for (const [key, value] of Object.entries(query))
@@ -44,7 +44,7 @@ export class NativeOAuth {
     });
   }
   private run(
-    webOrigin: string,
+    panelOrigin: string,
     startUrl: (query: Record<string, string>) => string,
   ): Promise<OAuthGrant> {
     if (this.stop)
@@ -96,14 +96,14 @@ export class NativeOAuth {
         ) {
           // Back to the web sign-in page, which says so in a toast.
           res.writeHead(302, {
-            Location: `${webOrigin}/login?launcher=failed`,
+            Location: `${panelOrigin}/login?launcher=failed`,
           });
           res.end();
           finish(new OAuthCancelled("Main.oauth.notCompleted"));
           return;
         }
         res.writeHead(302, {
-          Location: `${webOrigin}/login?launcher=signed-in`,
+          Location: `${panelOrigin}/login?launcher=signed-in`,
         });
         res.end();
         finish(undefined, { code, codeVerifier, redirectUri });

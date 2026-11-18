@@ -15,6 +15,7 @@ import type { InvokeUnlocked } from "launcher/renderer/types/launcher.ts";
 const STOPPED: Record<SharingStopReason, MessageKey> = {
   taken_over: "Sharing.stopped.taken_over",
   signed_out: "Sharing.stopped.signed_out",
+  other_instance: "Sharing.stopped.other_instance",
   not_allowed: "Sharing.stopped.not_allowed",
   address_in_use: "Sharing.stopped.address_in_use",
   bad_token: "Sharing.stopped.bad_token",
@@ -35,9 +36,12 @@ function statusKey(local: LocalServerView): MessageKey | null {
 /** The Online Sharing switch and the server's Public Address. */
 export function OnlineSharingPanel({
   local,
+  offered,
   invokeUnlocked,
 }: {
   local: LocalServerView;
+  /** Whether the active instance runs a relay; without one the switch stays off. */
+  offered: boolean;
   invokeUnlocked: InvokeUnlocked;
 }) {
   const { t } = useLauncherIntl();
@@ -51,7 +55,7 @@ export function OnlineSharingPanel({
     local.sharing.kind === "active" && local.sharing.bedrockPort !== undefined
       ? `${local.sharing.address}:${String(local.sharing.bedrockPort)}`
       : null;
-  const statusMessage = statusKey(local);
+  const statusMessage = offered ? statusKey(local) : "Sharing.notOffered";
   const status = statusMessage && t(statusMessage);
   const warning =
     local.sharing.kind === "stopped" &&
@@ -85,14 +89,16 @@ export function OnlineSharingPanel({
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{t("Sharing.title")}</h3>
           <p className="text-sm text-muted-foreground">
-            {local.serverId ? t("Sharing.blurb") : t("Sharing.afterInstall")}
+            {local.serverId || !offered
+              ? t("Sharing.blurb")
+              : t("Sharing.afterInstall")}
           </p>
         </div>
         <Switch
           size="lg"
           aria-label={t("Sharing.title")}
-          checked={checked}
-          disabled={!local.serverId || waiting}
+          checked={offered && checked}
+          disabled={!offered || !local.serverId || waiting}
           onCheckedChange={(enabled) => void toggle(enabled)}
         />
       </div>

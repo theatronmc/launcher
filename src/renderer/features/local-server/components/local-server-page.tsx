@@ -16,6 +16,7 @@ import { StatDashboard } from "launcher/renderer/components/stat-dashboard.tsx";
 import { LocalAddressCard } from "launcher/renderer/features/local-server/components/local-address-card.tsx";
 import { LocalConsolePanel } from "launcher/renderer/features/local-server/components/local-console-panel.tsx";
 import { LocalSettingsPanel } from "launcher/renderer/features/local-server/components/local-settings-panel.tsx";
+import { localStatusKey } from "launcher/renderer/features/local-server/utils/local-status.ts";
 import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 import type {
   InvokeLocked,
@@ -31,6 +32,7 @@ export function LocalServerPage({
   invokeUnlocked,
   onLogs,
   sharing,
+  instanceActions,
 }: {
   local: LocalServerView;
   /** The engine's server behind it, from the fleet: Bedrock Support lives there. */
@@ -43,18 +45,16 @@ export function LocalServerPage({
   onLogs: () => void;
   /** The panels for letting players in, shown between the stats and the console. */
   sharing: ReactNode;
+  /**
+   * Whether actions that go through the instance (start, the web panel) are offered: not while
+   * signed out, nor for an earlier launcher's server.
+   */
+  instanceActions: boolean;
 }) {
   const { t, locale } = useLauncherIntl();
   const { serverId } = local;
   const address = local.lanAddress ?? local.address;
-  const status =
-    local.phase === "stopping"
-      ? t("LocalServer.statusStopping")
-      : local.running
-        ? local.paperReady
-          ? t("LocalServer.statusOnline")
-          : t("LocalServer.statusStarting")
-        : t("LocalServer.statusOffline");
+  const status = t(localStatusKey(local));
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -63,9 +63,16 @@ export function LocalServerPage({
           <p className="mt-1 text-sm text-primary">
             {t("LocalServer.managedOnThisPc")}
           </p>
+          {!instanceActions && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {local.earlier
+                ? t("LocalServer.earlierNote")
+                : t("LocalServer.localOnlyNote")}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {serverId && (
+          {instanceActions && serverId && (
             <Button
               variant="ghost"
               disabled={busy}
@@ -79,7 +86,8 @@ export function LocalServerPage({
           )}
           {/* Start, restart and stop are round icon buttons in their action's colour; an
               unfinished installation says so in words. */}
-          {!local.running &&
+          {instanceActions &&
+            !local.running &&
             !local.busy &&
             (local.complete ? (
               <Button
@@ -112,7 +120,7 @@ export function LocalServerPage({
                 {t("LocalServer.resumeInstall")}
               </Button>
             ))}
-          {local.running && !local.busy && (
+          {instanceActions && local.running && !local.busy && (
             <Button
               variant="secondary"
               size="icon"

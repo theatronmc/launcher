@@ -101,6 +101,21 @@
     "openTheatron": "Apri Theatron"
   },
   "Instance": {
+    "connect": {
+      "addressLabel": "Indirizzo dell’istanza",
+      "addressPlaceholder": "theatron.example.org",
+      "back": "Indietro",
+      "body": "Inserisci l’indirizzo del pannello Theatron che usi. Il launcher lo verifica prima di salvare qualcosa o di farti accedere.",
+      "check": "Verifica indirizzo",
+      "checking": "Verifica in corso…",
+      "continue": "Collegati a questa istanza",
+      "eyebrow": "ISTANZA",
+      "headline": "Un launcher, la tua istanza.",
+      "saved": "Istanze salvate",
+      "subline": "Collegati al pannello Theatron che usi. Ogni istanza mantiene il proprio accesso.",
+      "title": "Collegati a un’istanza Theatron"
+    },
+    "destination": "Accedi su {origin}",
     "problem": {
       "credentialsInAddress": "Gli indirizzi con nome utente o password non sono accettati. Inserisci solo il nome host o l’URL.",
       "foreignLinkCode": "Questo codice di collegamento appartiene a un’altra istanza, non a {origin}. Copialo dal pannello di questa istanza.",
@@ -124,6 +139,42 @@
       "unsupportedSchema": "{origin} si descrive in un formato che questo launcher non conosce. Aggiorna il launcher.",
       "unsupportedScheme": "Si possono usare solo indirizzi https://. Controlla l’inizio dell’indirizzo.",
       "untrustedInstance": "{origin} non ha ancora una radice di fiducia, quindi il codice di collegamento non si può verificare. Chiedi al suo amministratore di completare la configurazione."
+    },
+    "profile": {
+      "addressChanged": "L’istanza su {origin} ora risponde a un indirizzo diverso. Il tuo accesso non viene inviato lì: rimuovi questa istanza, aggiungila di nuovo e accedi.",
+      "offline": "Al momento {origin} non è raggiungibile. Il launcher mantiene il tuo accesso e riprova.",
+      "otherInstance": "{origin} ora serve un’altra istanza Theatron. Non le viene inviato nulla: controlla l’indirizzo, oppure rimuovi questa istanza e collegati di nuovo.",
+      "savedElsewhere": "Questa istanza è già salvata come {origin}. Rimuovi prima quella per usare il nuovo indirizzo.",
+      "unreadable": "Non è stato possibile leggere le istanze salvate, che sono state messe da parte. Collegati di nuovo alla tua istanza."
+    },
+    "status": {
+      "blocked": "Bloccata",
+      "offline": "Offline",
+      "problem": "Non disponibile",
+      "ready": "Pronta"
+    },
+    "summary": {
+      "api": "API",
+      "instanceId": "ID istanza",
+      "panel": "Pannello",
+      "pluginTargets": "Versioni del plugin verificate",
+      "sharing": "Condivisione online",
+      "sharingNotOffered": "Non offerta",
+      "sharingOffered": "Offerta",
+      "title": "Destinazione"
+    },
+    "switch": "Cambia istanza",
+    "switcher": {
+      "active": "Attiva",
+      "add": "Aggiungi istanza",
+      "close": "Chiudi",
+      "confirmRemove": "Rimuovi ed esci",
+      "description": "Il launcher lavora con un’istanza alla volta. Ognuna mantiene il proprio accesso.",
+      "open": "Istanza {label}",
+      "remove": "Rimuovi {label}",
+      "retry": "Verifica di nuovo",
+      "title": "Istanze Theatron",
+      "use": "Usa"
     }
   },
   "Language": {
@@ -132,13 +183,33 @@
     "label": "Lingua"
   },
   "Launcher": {
+    "brand": "THEATRON LAUNCHER",
     "cancelSignInFailed": "Impossibile annullare l’accesso. Riprova.",
     "logsUnavailable": "Cartella log non disponibile.",
     "sessionChanged": "Sessione modificata. Riapri il server.",
     "unavailable": "Launcher non disponibile. Chiudi e riapri l’applicazione.",
     "unreachable": "Theatron non raggiungibile. I dati mostrati potrebbero non essere aggiornati."
   },
+  "LocalGroups": {
+    "chooseInstance": "Scegli un’istanza",
+    "dismiss": "Chiudi",
+    "earlierNote": "Ognuno compare sotto l’istanza su cui è stato creato quando aggiungi quell’istanza. Fino ad allora funzionano solo arresto, console, file e impostazioni.",
+    "earlierTitle": "Server da una versione precedente del launcher",
+    "elsewhere": "{count, plural, one {# server appartiene} other {# server appartengono}} ad altre istanze. Cambia istanza per {count, plural, one {gestirlo} other {gestirli}}.",
+    "localOnlyTitle": "Server locali",
+    "manage": "Gestisci",
+    "migrated": "{count, plural, one {# server di una versione precedente del launcher compare ora} other {# server di una versione precedente del launcher compaiono ora}} sotto {host}.",
+    "noInstance": "Nessuna istanza collegata. Arresto, console, file e impostazioni funzionano qui.",
+    "onThisComputer": "{count, plural, one {# server locale} other {# server locali}} su questo computer",
+    "running": "{count, plural, one {# è in esecuzione.} other {# sono in esecuzione.}} Arresto, console e file funzionano anche senza accesso.",
+    "signIn": "Accedi",
+    "signedOut": "Non hai effettuato l’accesso a {origin}. Arresto, console, file e impostazioni funzionano qui; per avviare, collegare e condividere serve l’accesso.",
+    "thisInstance": "Su {label}",
+    "withoutSignIn": "Arresto, console e file funzionano anche senza accesso."
+  },
   "LocalServer": {
+    "earlierNote": "Da una versione precedente del launcher. Aggiungi l’istanza su cui è stato creato per avviarlo, collegarlo o condividerlo.",
+    "localOnlyNote": "Solo azioni locali: accedi all’istanza di questo server per avviarlo, collegarlo o condividerlo.",
     "managedOnThisPc": "Gestito su questo PC",
     "openLog": "Apri log",
     "openWebPanel": "Apri Web Panel",
@@ -212,9 +283,12 @@
       "generic": "Operazione non riuscita. Verifica connessione e disponibilità di Theatron, poi riprova.",
       "invalidRequest": "Richiesta non valida.",
       "noAccess": "Non hai più accesso a questo workspace o server.",
+      "noInstance": "Prima collegati a un’istanza Theatron.",
       "refused": "L’istanza Theatron ha rifiutato la richiesta.",
       "roleCannotChange": "Il tuo ruolo non permette di cambiare questa impostazione.",
+      "serversOnInstance": "Questi server locali appartengono a questa istanza: {names}. Per rimuoverla elimina prima le loro cartelle, altrimenti tienila.",
       "sessionExpired": "Sessione scaduta o credenziali non valide. Accedi di nuovo.",
+      "stopServersToSwitch": "Ferma i tuoi server locali prima di cambiare istanza.",
       "tooManyAttempts": "Troppi tentativi. Attendi prima di riprovare.",
       "worded": "{message}"
     },
@@ -227,6 +301,7 @@
       "componentsIncomplete": "Theatron non ha completato l’installazione dei componenti. Riprova o verifica il server sul sito.",
       "createRequestReused": "Richiesta di creazione già usata con dati diversi.",
       "downloadFailed": "download non riuscito{hasCode, select, true { ({code})} other {}}. Riprova.",
+      "earlierServer": "Questo server viene da una versione precedente del launcher. Aggiungi l’istanza su cui è stato creato per avviarlo, collegarlo o condividerlo.",
       "extensionsBlocked": "Installazione delle estensioni bloccata. Verifica lo stato del server sul sito e riprova.",
       "finishInstallToShare": "Completa la prima installazione per condividere il server.",
       "identityMismatch": "L’identità locale appartiene a un altro server. Nessun file è stato modificato.",
@@ -234,9 +309,13 @@
       "invalidPluginArchive": "Archivio plugin non valido.",
       "invalidRam": "RAM non valida: lascia almeno 2 GB al sistema.",
       "journalInvalid": "Registro server locale non valido; file conservati.",
+      "linkCodeForeign": "{origin} ha risposto con un codice di collegamento per un’altra radice di fiducia o un altro indirizzo. Il collegamento è stato interrotto e il server non ha ricevuto nulla.",
+      "linkCodeUnreadable": "{origin} ha risposto con un codice di collegamento che il launcher non riesce a leggere. Il collegamento è stato interrotto e il server non ha ricevuto nulla.",
+      "linkCodeUntrusted": "{origin} non pubblica una radice di fiducia, quindi il codice di collegamento emesso non si può verificare. Il collegamento è stato interrotto: chiedi al suo amministratore di completare la configurazione.",
       "needDisk": "Servono almeno 4 GB di spazio libero.",
       "noPort": "Nessuna porta locale disponibile.",
       "notFound": "Server locale non trovato.",
+      "otherInstance": "Questo server appartiene a un’altra istanza. Passa prima a quella.",
       "paperStoppedDuringPrep": "Paper si è arrestato durante la preparazione. File conservati; riprova.",
       "portTaken": "La porta {port} è occupata da un altro programma. Chiudilo e riavvia il server.",
       "prepFailed": "Preparazione non riuscita. Riprova.",
@@ -244,7 +323,9 @@
       "prepStopped": "Preparazione arrestata; file conservati.",
       "prepTimeout": "Preparazione non completata in tempo. Riprova: server e file sono conservati.",
       "ramAssigned": "RAM già assegnata ad altri server locali. Arrestali o riduci la RAM.",
+      "rootChanged": "{origin} presenta ora una radice di fiducia diversa da quando il server è stato aggiunto, quindi non è stato collegato. Verifica di raggiungere l’istanza giusta.",
       "saveFailed": "Impossibile salvare lo stato locale. File conservati; verifica spazio e permessi prima di riprovare.",
+      "sharingNotOffered": "Questa istanza non offre la Condivisione online.",
       "someUnloadable": "Alcuni server locali non possono essere caricati. I file sono conservati.",
       "stopIncomplete": "Arresto non completato. Il processo resta sotto controllo del launcher; riprova.",
       "stopToEditSettings": "Arresta il server per modificare le impostazioni.",
@@ -397,6 +478,7 @@
     "copied": "Copiato",
     "copy": "Copia",
     "copyAria": "Copia {label}",
+    "notOffered": "Questa istanza non offre la Condivisione online.",
     "publicAddress": "Indirizzo pubblico",
     "publicAddressBedrock": "Indirizzo pubblico Bedrock",
     "reconnecting": "Connessione persa, riprovo…",
@@ -404,6 +486,7 @@
       "address_in_use": "Indirizzo non disponibile. Scrivi al supporto.",
       "bad_token": "Non siamo riusciti a verificare il server. Scrivi al supporto.",
       "not_allowed": "Il tuo ruolo non permette di condividere questo server.",
+      "other_instance": "Questo server appartiene a un’altra istanza. Passa a quell’istanza per condividerlo.",
       "server_stopped": "Si attiva quando avvii il server.",
       "signed_out": "Accedi per condividere il server.",
       "taken_over": "Ora è attiva su un altro computer."

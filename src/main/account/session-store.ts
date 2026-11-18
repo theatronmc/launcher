@@ -1,9 +1,14 @@
+import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { AuthUser, TenantSummary } from "launcher/shared/core/auth.ts";
 import { isBoolean, isRecord, isString } from "launcher/shared/core/guards.ts";
-import { secretFile } from "launcher/main/platform/secret-file.ts";
+import { PROFILE_SESSION_FILE } from "launcher/main/instance/instance-profiles.ts";
+import { isMissingFile } from "launcher/main/platform/missing-file.ts";
+import type { SecretFile } from "launcher/main/platform/secret-file.ts";
 
 export interface SavedSession {
+  /** The API origin that issued the session: it is never sent to any other. */
+  apiOrigin: string;
   refreshToken: string;
   tenantId: string | null;
   authority?: { user: AuthUser; tenants: TenantSummary[] };
@@ -15,6 +20,8 @@ export interface SessionStore {
   read(): Promise<SavedSession | null>;
   write(value: SavedSession): Promise<void>;
   clear(): Promise<void>;
+  /** Renames the session to `session.enc.stale-<time>`, kept but never read again. */
+  setAside(now?: Date): Promise<void>;
 }
 
 const TENANT_ROLES = ["OWNER", "ADMIN", "MEMBER"];
@@ -43,15 +50,23 @@ function validAuthority(authority: unknown): boolean {
 function isSavedSession(value: unknown): value is SavedSession {
   return (
     isRecord(value) &&
+    isString(value.apiOrigin) &&
     isString(value.refreshToken) &&
     (value.tenantId === null || isString(value.tenantId)) &&
     (value.authority === undefined || validAuthority(value.authority))
   );
 }
 
-/** Refresh credentials and last verified account authority, encrypted by the OS. */
-export function sessionStore(directory: string): SessionStore {
-  const file = secretFile(join(directory, "session.enc"));
+/**
+ * One instance profile's refresh credentials and last verified account authority, encrypted by
+ * `secret` (the OS's encryption in the app), in that profile's directory.
+ */
+export function sessionStore(
+  directory: string,
+  secret: (path: string) => SecretFile,
+): SessionStore {
+  const path = join(directory, PROFILE_SESSION_FILE);
+  const file = secret(path);
   return {
     async read() {
       const text = await file.read();
@@ -66,5 +81,33 @@ export function sessionStore(directory: string): SessionStore {
     clear() {
       return file.clear();
     },
+    async setAside(now = new Date()) {
+      try {
+        await rename(
+          path,
+          `${path}.stale-${now.toISOString().replace(/[:.]/g, "-")}`,
+        );
+      } catch (error) {
+        // A concurrent read already set it aside.
+        if (!isMissingFile(error)) throw error;
+      }
+    },
   };
+}
+
+/**
+ * Moves an earlier launcher's session into a profile's store, bound to the API origin it was
+ * proven to come from. The earlier file is removed only once the profile's copy is written.
+ */
+export async function moveLegacySession(
+  legacy: SecretFile,
+  into: SessionStore,
+  apiOrigin: string,
+): Promise<void> {
+  const text = await legacy.read();
+  const value = text === null ? null : (JSON.parse(text) as unknown);
+  const session = isRecord(value) ? { ...value, apiOrigin } : null;
+  if (!isSavedSession(session)) throw new Error("Invalid earlier session");
+  await into.write(session);
+  await legacy.clear();
 }

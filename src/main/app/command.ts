@@ -24,6 +24,7 @@ export function parseCommand(input: unknown): LauncherCommand {
     (v.kind === "state" ||
       v.kind === "localState" ||
       v.kind === "localOptions" ||
+      v.kind === "dismissLocalNotice" ||
       v.kind === "logout" ||
       v.kind === "cancelOAuth") &&
     keys("kind")
@@ -179,6 +180,23 @@ export function parseCommand(input: unknown): LauncherCommand {
     OFFERED_INTERFACE_LANGUAGES.includes(v.language)
   )
     return { kind: "setLanguage", language: v.language };
+  // An address is checked by discovery; here only its size and characters.
+  if (
+    (v.kind === "discoverInstance" || v.kind === "addProfile") &&
+    keys("kind", "address") &&
+    typeof v.address === "string" &&
+    v.address.trim().length > 0 &&
+    v.address.length <= 2048 &&
+    !hasCode(v.address, (code) => code < 32 || code === 127)
+  )
+    return { kind: v.kind, address: v.address.trim() };
+  if (
+    (v.kind === "selectProfile" || v.kind === "removeProfile") &&
+    keys("kind", "profileId") &&
+    typeof v.profileId === "string" &&
+    UUID.test(v.profileId)
+  )
+    return { kind: v.kind, profileId: v.profileId };
   // No password ever crosses IPC: sign-in happens in the system browser.
   if (v.kind === "loginBrowser" && keys("kind"))
     return { kind: "loginBrowser" };

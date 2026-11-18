@@ -10,6 +10,7 @@ import {
 export interface RequestOptions {
   retry?: boolean;
   method?: "PATCH" | "PUT";
+  timeoutMs?: number;
 }
 
 export type ApiRequest = <T>(
@@ -19,10 +20,14 @@ export type ApiRequest = <T>(
   options?: RequestOptions,
 ) => Promise<T>;
 
-/** The instance's HTTP API with the current session's bearer token. */
+/**
+ * One instance's HTTP API with the current session's bearer token. The origin is fixed when the
+ * transport is built; once closed it sends nothing more and aborts what is in flight.
+ */
 export class ApiTransport {
   tokens: Session | null = null;
-  private readonly origin: string;
+  readonly origin: string;
+  private readonly closed = new AbortController();
 
   /** `refresh` renews `tokens` after a 401 so the request can be repeated once. */
   constructor(
@@ -32,12 +37,30 @@ export class ApiTransport {
     this.origin = configuredOrigin(apiOrigin);
   }
 
+  private isClosed(): boolean {
+    return this.closed.signal.aborted;
+  }
+
+  close(): void {
+    this.tokens = null;
+    this.closed.abort();
+  }
+
+  private url(path: string): string {
+    const url = new URL(path, this.origin);
+    if (!path.startsWith("/") || url.origin !== this.origin)
+      throw new Error("A request left the instance's API origin");
+    return url.href;
+  }
+
   readonly request: ApiRequest = async <T>(
     path: string,
     body?: unknown,
     tenantId?: string,
-    { retry = true, method }: RequestOptions = {},
+    { retry = true, method, timeoutMs = 15_000 }: RequestOptions = {},
   ): Promise<T> => {
+    if (this.isClosed()) throw new TransportError("The instance was switched");
+    const url = this.url(path);
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (this.tokens)
@@ -45,13 +68,20 @@ export class ApiTransport {
     if (tenantId) headers["X-Tenant-Id"] = tenantId;
     const started = Date.now();
     const route = path.split("?")[0];
-    const response = await fetch(`${this.origin}${path}`, {
+    const response = await fetch(url, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(timeoutMs),
+        this.closed.signal,
+      ]),
     }).catch((error: unknown) => {
+      if (this.isClosed())
+        throw new TransportError("The instance was switched", {
+          cause: error,
+        });
       // DNS, TLS, proxy and timeout all surface as "unreachable"; the log keeps which.
       log.onChange(
         "api:reachability",
@@ -75,6 +105,10 @@ export class ApiTransport {
         status: response.status,
         ms: Date.now() - started,
       });
+    if (this.isClosed()) {
+      await response.body?.cancel();
+      throw new TransportError("The instance was switched");
+    }
     if (
       response.status === 401 &&
       retry &&

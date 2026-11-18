@@ -2,35 +2,30 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "vite";
-import {
-  configuredOrigin,
-  relayEndpoint,
-} from "launcher/main/instance/origins.ts";
+import { instanceOrigin } from "launcher/main/app/launcher-config.ts";
+import { configuredOrigin } from "launcher/main/instance/origins.ts";
 
 const root = resolve(import.meta.dir, "..");
 const release = process.argv.includes("--release");
 
-const apiOrigin = process.env.LAUNCHER_API_ORIGIN;
-const webOrigin = process.env.LAUNCHER_WEB_ORIGIN;
-const relay = process.env.LAUNCHER_RELAY_ENDPOINT;
-if (release) {
-  const missing = [
-    ["LAUNCHER_API_ORIGIN", apiOrigin],
-    ["LAUNCHER_WEB_ORIGIN", webOrigin],
-    ["LAUNCHER_RELAY_ENDPOINT", relay],
-  ]
-    .filter(([, value]) => !value)
-    .map(([name]) => name);
-  if (missing.length > 0)
-    throw new Error(
-      `A release build needs ${missing.join(", ")}: without them the app would ship pointing at localhost.`,
-    );
-}
+/*
+ * A development build offers the core's dev panel and migrates sessions of earlier dev builds; a
+ * release offers only what its environment names.
+ */
+const defaultInstance =
+  process.env.LAUNCHER_DEFAULT_INSTANCE ??
+  (release ? undefined : "http://localhost:5173");
+const defaultInstanceSource =
+  process.env.LAUNCHER_DEFAULT_INSTANCE === undefined
+    ? "The development default instance"
+    : "LAUNCHER_DEFAULT_INSTANCE";
+const legacyApiOrigin =
+  process.env.LAUNCHER_LEGACY_API_ORIGIN ??
+  (release ? undefined : "http://localhost:3000");
 
 const config = {
-  apiOrigin: configuredOrigin(apiOrigin ?? "http://localhost:3000"),
-  webOrigin: configuredOrigin(webOrigin ?? "http://localhost:3001"),
-  relayEndpoint: relayEndpoint(relay ?? "localhost:7443").text,
+  defaultInstance: instanceOrigin(defaultInstance, defaultInstanceSource),
+  legacyApiOrigin: legacyApiOrigin ? configuredOrigin(legacyApiOrigin) : null,
 };
 
 const outDir = join(root, "dist", "main");

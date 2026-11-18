@@ -39,6 +39,7 @@ export type SharingStopReason =
   | "signed_out"
   | "not_allowed"
   | "taken_over"
+  | "other_instance"
   | "address_in_use"
   | "bad_token"
   | "server_stopped";
@@ -55,8 +56,19 @@ export type SharingState =
   | { kind: "reconnecting" }
   | { kind: "stopped"; reason: SharingStopReason };
 
+/** Earlier launchers' servers that now appear under the saved instance that admitted them. */
+export interface LocalNotice {
+  count: number;
+  host: string;
+}
+
 export interface LocalServerView {
   id: string;
+  /**
+   * Created by an earlier launcher and not yet bound to a saved instance: only local actions
+   * (stop, console, files, settings) apply to it.
+   */
+  earlier: boolean;
   serverId: string | null;
   name: string;
   minecraftVersion: string;

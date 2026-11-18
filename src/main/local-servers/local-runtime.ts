@@ -9,6 +9,8 @@ export interface LocalRuntime {
   process: PaperProcess;
   frontDoor?: FrontDoor;
   sharing?: RelayLink;
+  /** The relay `sharing` was built for, `host:port`. */
+  sharingRelay?: string;
   operation?: Promise<void>;
   abort?: AbortController;
   stopping?: Promise<void>;

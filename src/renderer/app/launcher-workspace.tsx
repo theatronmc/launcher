@@ -6,11 +6,18 @@ import { errorText } from "launcher/renderer/i18n/notice-error.ts";
 import ambientImage from "launcher/renderer/assets/minecraft-img.jpg";
 import { WorkspaceColumn } from "launcher/renderer/components/workspace-column.tsx";
 import { LanguagePicker } from "launcher/renderer/features/account/components/language-picker.tsx";
+import {
+  activeProfile,
+  usable,
+} from "launcher/renderer/features/instance/utils/instance-labels.ts";
 import { FleetPage } from "launcher/renderer/features/fleet/components/fleet-page.tsx";
 import { InstallationDock } from "launcher/renderer/features/local-server/components/installation-dock.tsx";
 import { LocalCreateDialog } from "launcher/renderer/features/local-server/components/local-create-dialog.tsx";
 import { LocalFilesystemPage } from "launcher/renderer/features/local-server/components/local-filesystem-page.tsx";
+import { LocalOnlyPage } from "launcher/renderer/features/local-server/components/local-only-page.tsx";
+import { LocalMigrationNotice } from "launcher/renderer/features/local-server/components/local-migration-notice.tsx";
 import { LocalServerPage } from "launcher/renderer/features/local-server/components/local-server-page.tsx";
+import { OtherLocalServers } from "launcher/renderer/features/local-server/components/other-local-servers.tsx";
 import { BedrockPanel } from "launcher/renderer/features/sharing/components/bedrock-panel.tsx";
 import { OnlineSharingPanel } from "launcher/renderer/features/sharing/components/online-sharing-panel.tsx";
 import { FeedbackAlert } from "launcher/renderer/app/feedback-alert.tsx";
@@ -21,7 +28,10 @@ import { useLauncherIntl } from "launcher/renderer/i18n/use-launcher-intl.ts";
 
 type Controller = ReturnType<typeof useLauncherController>;
 
-/** The signed-in launcher: the rail, the fleet or one local server, and the activity dock. */
+/**
+ * The signed-in launcher: the rail, the fleet or one local server, and the activity dock. Without
+ * a user it shows this computer's servers alone, with what works from their files.
+ */
 export function LauncherWorkspace({
   user,
   state,
@@ -34,6 +44,8 @@ export function LauncherWorkspace({
   invokeLocked,
   invokeUnlocked,
   openLocal,
+  onAddInstance,
+  onLeaveLocal,
 }: Pick<
   Controller,
   | "busy"
@@ -45,9 +57,13 @@ export function LauncherWorkspace({
   | "invokeUnlocked"
   | "openLocal"
 > & {
-  user: AuthUser;
+  /** Null while no account answers for the instance: local control only. */
+  user: AuthUser | null;
   state: LauncherState;
   feedbackText: string | null;
+  onAddInstance: () => void;
+  /** Back to signing in or choosing an instance, from the servers shown without a user. */
+  onLeaveLocal?: () => void;
 }) {
   const { play } = useSound();
   const { t } = useLauncherIntl();
@@ -82,47 +98,87 @@ export function LauncherWorkspace({
     );
   }
 
-  const localActivity = state.localServers.filter(
-    (local) =>
-      !local.complete ||
-      local.busy ||
-      local.phase === "failed" ||
-      !state.servers.some((server) => server.id === local.serverId),
-  );
+  const localActivity = user
+    ? state.localServers.filter(
+        (local) =>
+          !local.earlier &&
+          (!local.complete ||
+            local.busy ||
+            local.phase === "failed" ||
+            !state.servers.some((server) => server.id === local.serverId)),
+      )
+    : [];
+  const earlier = state.localServers.filter((local) => local.earlier);
+  const active = activeProfile(state);
 
   let content: ReactNode;
-  if (!selectedLocal) {
+  if (!selectedLocal && !user) {
     content = (
-      <FleetPage
-        state={state}
-        busy={busy}
-        refreshing={refreshing}
-        invokeLocked={invokeLocked}
-        openLocal={openLocal}
-        openCreate={() => {
-          setCreate(true);
-        }}
-        footer={
-          <LanguagePicker
-            language={state.language}
-            busy={busy}
-            invokeLocked={invokeLocked}
-          />
+      <LocalOnlyPage
+        servers={state.localServers}
+        elsewhere={state.localElsewhere}
+        instanceLabel={active?.label ?? null}
+        reason={
+          active
+            ? (active.message ??
+              t("LocalGroups.signedOut", { origin: active.panelOrigin }))
+            : t("LocalGroups.noInstance")
         }
+        actionLabel={
+          usable(active)
+            ? t("LocalGroups.signIn")
+            : t("LocalGroups.chooseInstance")
+        }
+        onAction={() => {
+          onLeaveLocal?.();
+        }}
+        busy={busy}
+        invokeLocked={invokeLocked}
+        onOpen={openLocal}
       />
+    );
+  } else if (!selectedLocal) {
+    content = (
+      <>
+        <FleetPage
+          state={state}
+          busy={busy}
+          refreshing={refreshing}
+          invokeLocked={invokeLocked}
+          openLocal={openLocal}
+          openCreate={() => {
+            setCreate(true);
+          }}
+          footer={
+            <LanguagePicker
+              language={state.language}
+              busy={busy}
+              invokeLocked={invokeLocked}
+            />
+          }
+        />
+        <OtherLocalServers
+          earlier={earlier}
+          elsewhere={state.localElsewhere}
+          busy={busy}
+          invokeLocked={invokeLocked}
+          onOpen={openLocal}
+        />
+      </>
     );
   } else if (localPage === "filesystem") {
     content = (
       <LocalFilesystemPage
-        key={`${user.id}:${selectedLocal.id}`}
+        key={`${user?.id ?? "local"}:${selectedLocal.id}`}
         local={selectedLocal}
         invokeUnlocked={invokeUnlocked}
       />
     );
   } else {
-    const server = state.servers.find(
-      (row) => row.id === selectedLocal.serverId,
-    );
+    const server = selectedLocal.earlier
+      ? undefined
+      : state.servers.find((row) => row.id === selectedLocal.serverId);
+    const instanceActions = !!user && !selectedLocal.earlier;
     content = (
       <LocalServerPage
         local={selectedLocal}
@@ -138,24 +194,28 @@ export function LauncherWorkspace({
         onLogs={() => {
           openServerLogs(selectedLocal.id);
         }}
+        instanceActions={instanceActions}
         sharing={
-          <>
-            <OnlineSharingPanel
-              local={selectedLocal}
-              invokeUnlocked={invokeUnlocked}
-            />
-            <BedrockPanel
-              local={selectedLocal}
-              server={server}
-              canEdit={isTenantAdmin(
-                state.tenants.find(
-                  (tenant) => tenant.id === state.selectedTenantId,
-                ),
-              )}
-              offline={state.connection === "unavailable"}
-              invokeLocked={invokeLocked}
-            />
-          </>
+          instanceActions && (
+            <>
+              <OnlineSharingPanel
+                local={selectedLocal}
+                offered={active?.onlineSharing ?? false}
+                invokeUnlocked={invokeUnlocked}
+              />
+              <BedrockPanel
+                local={selectedLocal}
+                server={server}
+                canEdit={isTenantAdmin(
+                  state.tenants.find(
+                    (tenant) => tenant.id === state.selectedTenantId,
+                  ),
+                )}
+                offline={state.connection === "unavailable"}
+                invokeLocked={invokeLocked}
+              />
+            </>
+          )
         }
       />
     );
@@ -173,7 +233,9 @@ export function LauncherWorkspace({
         }
       />
       <LauncherSidebar
-        email={user.email}
+        state={state}
+        onAddInstance={onAddInstance}
+        email={user?.email ?? null}
         busy={busy}
         invokeLocked={invokeLocked}
         server={
@@ -217,6 +279,13 @@ export function LauncherWorkspace({
               />
             )}
             {feedbackText && <FeedbackAlert text={feedbackText} />}
+            {state.localNotice && (
+              <LocalMigrationNotice
+                notice={state.localNotice}
+                busy={busy}
+                invokeLocked={invokeLocked}
+              />
+            )}
             {state.localRecoveryWarning && (
               <p
                 role="alert"

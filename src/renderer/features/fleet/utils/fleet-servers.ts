@@ -11,7 +11,9 @@ export function overlayLocalRuntime(
   locals: readonly LocalServerView[],
 ): FleetServer[] {
   return servers.map((server) => {
-    const local = locals.find((row) => row.serverId === server.id);
+    const local = locals.find(
+      (row) => !row.earlier && row.serverId === server.id,
+    );
     if (!local) return server;
     return {
       ...server,
