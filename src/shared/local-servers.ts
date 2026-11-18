@@ -1,0 +1,105 @@
+export interface CreateLocalServer {
+  requestId: string;
+  name: string;
+  ramMb: number;
+  targetId: string;
+  eulaAccepted: true;
+}
+
+export interface LocalTarget {
+  id: string;
+  minecraftVersion: string;
+  pluginVersion: string;
+  javaVersion: number;
+  recommended: boolean;
+}
+
+export interface LocalOptions {
+  targets: LocalTarget[];
+  maxRamMb: number;
+  allocatedRamMb: number;
+  recommendedRamMb: number;
+}
+
+export type LocalPhase =
+  | "admitting"
+  | "downloading"
+  | "preparing"
+  | "starting"
+  | "linking"
+  | "provisioning"
+  | "restarting"
+  | "ready"
+  | "stopping"
+  | "stopped"
+  | "failed";
+
+/** Why Online Sharing stopped by itself, shown with the switch. */
+export type SharingStopReason =
+  | "signed_out"
+  | "not_allowed"
+  | "taken_over"
+  | "address_in_use"
+  | "bad_token"
+  | "server_stopped";
+
+export type SharingState =
+  | { kind: "off" }
+  | { kind: "connecting" }
+  | {
+      kind: "active";
+      address: string;
+      /** The Bedrock Relay Port while Bedrock Support is on: players type `address:port`. */
+      bedrockPort?: number;
+    }
+  | { kind: "reconnecting" }
+  | { kind: "stopped"; reason: SharingStopReason };
+
+export interface LocalServerView {
+  id: string;
+  serverId: string | null;
+  name: string;
+  minecraftVersion: string;
+  ramMb: number;
+  phase: LocalPhase;
+  progress: number | null;
+  message: string | null;
+  address: string | null;
+  /** The same port on this computer's LAN IPv4, when it has one. */
+  lanAddress: string | null;
+  running: boolean;
+  paperReady: boolean;
+  linked: boolean;
+  complete: boolean;
+  busy: boolean;
+  onlineSharing: boolean;
+  sharing: SharingState;
+}
+
+/** The `server.properties` keys the settings panel edits; the file stays their only store. */
+export interface LocalServerSettings {
+  onlineMode: boolean;
+  motd: string;
+}
+
+export const MOTD_MAX_LENGTH = 150;
+
+export interface LocalConsoleState {
+  lines: string[];
+  running: boolean;
+  paperReady: boolean;
+}
+
+export interface LocalDirectoryView {
+  runtimeId: string;
+  path: string;
+  entries: {
+    name: string;
+    path: string;
+    kind: "directory" | "file";
+    size: number | null;
+    modifiedAt: string;
+    action: "open" | "reveal" | null;
+  }[];
+  truncated: boolean;
+}
