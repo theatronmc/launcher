@@ -75,11 +75,28 @@ An unpackaged launcher also reads `LAUNCHER_DEFAULT_INSTANCE` when it starts, an
 }
 ```
 
-Each profile keeps its sign-in in its own `profiles/<id>/session.enc`, encrypted by the operating system: the refresh token, the last verified account and workspaces, and the selected workspace. An instance is saved once: adding the same instance again selects its profile. A `profiles.json` that cannot be read is renamed to `profiles.json.corrupt-<time>` and the launcher says so; it is never overwritten.
+Each profile keeps its sign-in in its own `profiles/<id>/session.enc`, encrypted by the operating system: the API origin that issued it, the refresh token, the last verified account and workspaces, and the selected workspace. A session is only ever sent to the API origin that issued it. One found bound to another origin is not used: it is renamed to `session.enc.stale-<time>` and the profile asks to sign in again. A `profiles.json` that cannot be read is renamed to `profiles.json.corrupt-<time>` and the launcher says so; it is never overwritten.
 
-When a profile becomes active, and at every start, its panel address is discovered again. The same instance updates the saved document. A different instance at that address blocks the profile: nothing is sent to it until the address serves the original instance again or the profile is removed. An unreachable instance stays active as offline, with its session. Switching instance ends a pending browser sign-in and cancels the requests in flight before the next instance's client is built. It is refused while a local server runs. Removing a profile deletes its directory, which signs out on this computer.
+An instance is saved once. Adding it again at the same panel and API addresses selects its profile. Adding it at a different address is refused with the address it is saved under, because its sign-in belongs to that address.
 
-**Upgrading an earlier launcher.** Earlier launchers kept one `session.enc` at the top of the data directory, for the instance they were built for. At the first start of this version, if the build has a default instance and its discovery document declares the same API origin as `legacyApiOrigin`, the file is moved (not copied) into that instance's profile, which becomes active. If there is no default instance, the API origins differ, or that profile already has a session, the file stays where it is and the user signs in again; the launcher logs which case applied and does not look again. If the instance cannot be reached, nothing changes and the move is tried at the next start. The file is never deleted.
+**Checking an instance.** When a profile becomes active, and at every start, its panel address is discovered again. What the check finds sets the profile's status:
+
+| Status  | When                                                                                          | The account                                        |
+| ------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| ready   | the same instance, at the same panel and API addresses; the saved document is updated         | signed in as before                                |
+| offline | the instance cannot be reached, or answers with a server error; looked for again every 30 s   | the last verified account and workspaces are shown |
+| blocked | a different instance answers at the panel address                                             | nothing is sent to it; the profile has no client   |
+| problem | any other refusal, including the same instance now declaring a different panel or API address | nothing is sent to it; the profile has no client   |
+
+A profile is never moved to another address on its own. **When an instance changes address**, its profile becomes a problem: remove it, add the instance at its new address, and sign in again.
+
+**Local servers and the instance's status.** Servers are created, linked and shared through the active instance, so creating one needs a ready instance. While the instance is offline, servers keep running and Stop, Restart, the console, settings and files keep working on the last verified account. While it is blocked or a problem, the launcher holds no account for it: its servers are not listed and cannot be controlled until the instance is ready again. Quitting the launcher still stops them.
+
+**Switching instance** ends a pending browser sign-in and cancels the requests in flight before the next instance's client is built. It is refused while a local server is running, being prepared or stopping; stop the servers first.
+
+**Signing out and removing an instance.** Signing out ends the session on the instance and deletes it here; the instance stays saved. Removing an instance (also refused while its local servers run) first checks it again: if it still serves that profile at its saved addresses, the launcher asks its API to end the session, waiting at most 3 seconds and ignoring any failure. Then the profile's directory is deleted, which signs out on this computer either way. A blocked, offline or otherwise refused instance is removed here only, and its session ends when it expires on the instance.
+
+**Upgrading an earlier launcher.** Earlier launchers kept one `session.enc` at the top of the data directory, for the instance they were built for. At the first start of this version, if the build has a default instance and its discovery document declares the same API origin as `legacyApiOrigin`, the session is moved into that instance's profile, bound to that API origin, and the profile becomes active; the earlier file is removed once the profile's copy is written. If there is no default instance, the API origins differ, the instance is already saved at other addresses, that profile already has a session, or the file cannot be read, the file stays where it is and the user signs in again; the launcher logs which case applied and does not look again. If the instance cannot be reached, nothing changes and the move is tried at the next start. A file left in place is never deleted.
 
 Going back to an earlier version after the move finds no `session.enc` at the top of the data directory, so it asks to sign in again. The moved session stays in the profile for when the newer version runs again.
 
@@ -98,7 +115,7 @@ src/
     i18n/            message catalogs (en, it) and the translator, used by main and renderer
   preload/           the preload script that exposes the IPC bridge
   main/              Electron main process, split by domain
-    app/             startup, windows, tray, wiring of the other domains
+    app/             startup, windows, tray, the active instance's host, wiring of the other domains
     instance/        saved instances (profiles), discovery, origins, the active instance
     account/         sign-in, session storage, the one active instance's client
     local-servers/   local server records, lifecycle, files
