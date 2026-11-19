@@ -88,6 +88,7 @@ The last runs that passed, 23 of 23 in each mode:
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | relay                    | `36b34fb84be011a296216821f8b845947b5d2e41` (binary, and image `sha256:6caf0c101d797b70925c76bef993e64012e876b14d63253d29cb0ae5d383e297`) |
 | core (engine)            | `ea7448afc56513fd5ed9f2ee3b88625d44e9763d`                                                                                               |
+| launcher                 | `444e901a8d9681e193f48704c143a987f2ff56a3` (the suite as tested)                                                                         |
 | `public-address-v1.json` | SHA-256 `42cb67d11d278a81fe337c7e8b7525d2f04eb326108db89223db91f8544f6c18`                                                               |
 | relay protocol           | `hello.protocol` 1, ALPN `theatron-relay/1`                                                                                              |
 
