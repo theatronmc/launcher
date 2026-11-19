@@ -5,14 +5,9 @@
  * `bun run test:integration`. Without a binary the suite is skipped.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { createSocket } from "node:dgram";
 import { createSign } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import vectors from "launcher-test/fixtures/core/2026-11-18/public-address-v1.json";
 import { publicAddress } from "launcher/shared/core/public-address.ts";
 import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
@@ -21,11 +16,15 @@ import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { RELAY_TEST_CA } from "launcher-test/fixtures/fake-relay.ts";
 import { minecraftClient } from "launcher-test/fixtures/minecraft-client.ts";
 import { echoed, freePort } from "launcher-test/fixtures/net.ts";
+import {
+  bedrockPing,
+  fakeGeyser,
+  RAKNET_PING,
+  RELAY_BIN,
+  relayProcess,
+  until,
+} from "launcher-test/fixtures/relay-process.ts";
 
-const RELAY_BIN =
-  process.env.RELAY_BIN ??
-  resolve(import.meta.dirname, "../../relay/target/debug/theatron-relay");
-const TLS = resolve(import.meta.dirname, "fixtures/relay-tls");
 const SERVER_ID = vectors.addresses[1].serverId;
 const ADDRESS = publicAddress(SERVER_ID, vectors.baseDomain);
 const cleanup: (() => unknown)[] = [];
@@ -58,70 +57,13 @@ const grant = (lifetimeSeconds = 600, bedrockPort?: number) => ({
   ...(bedrockPort !== undefined ? { bedrockPort } : {}),
 });
 
-/** The relay process on fixed ports, so a restart comes back where the agent looks for it. */
 async function relay() {
-  const directory = await mkdtemp(join(tmpdir(), "relay-system-"));
-  const ports = {
-    minecraft: await freePort("::1"),
-    agent: await freePort(),
-    ops: await freePort(),
-    bedrock: await freePort("::1"),
-  };
-  const publicKey = join(directory, "engine.pub");
-  await writeFile(publicKey, vectors.keys.publicKeyPem);
-  const config = join(directory, "relay.toml");
-  await writeFile(
-    config,
-    `drain_deadline_secs = 2
-
-[listen]
-minecraft = "[::1]:${String(ports.minecraft)}"
-agent = "127.0.0.1:${String(ports.agent)}"
-ops = "127.0.0.1:${String(ports.ops)}"
-bedrock_ports = "${String(ports.bedrock)}-${String(ports.bedrock)}"
-
-[tls]
-cert = "${join(TLS, "cert.pem")}"
-key = "${join(TLS, "key.pem")}"
-
-[token]
-public_key = "${publicKey}"
-issuer = "${vectors.issuer}"
-`,
-  );
-  let child: ChildProcess | null = null;
-  const start = () =>
-    new Promise<void>((ready, failed) => {
-      const process = spawn(RELAY_BIN, [config], {
-        stdio: ["ignore", "ignore", "pipe"],
-      });
-      child = process;
-      let output = "";
-      process.stderr.on("data", (data: Buffer) => {
-        output += data.toString();
-        if (output.includes("Listening")) ready();
-      });
-      process.once("exit", () => {
-        failed(new Error(`Relay exited:\n${output}`));
-      });
-    });
-  const stop = () =>
-    new Promise<void>((done) => {
-      if (child?.exitCode !== null) {
-        done();
-        return;
-      }
-      child.once("exit", () => {
-        done();
-      });
-      child.kill("SIGTERM");
-    });
-  await start();
-  cleanup.push(async () => {
-    await stop();
-    await rm(directory, { recursive: true, force: true });
+  const running = await relayProcess({
+    publicKeyPem: vectors.keys.publicKeyPem,
+    issuer: vectors.issuer,
   });
-  return { ports, start, stop };
+  cleanup.push(() => running.close());
+  return running;
 }
 
 async function host(
@@ -150,48 +92,24 @@ async function host(
   return { paper, listenPort, link };
 }
 
-async function until(ready: () => boolean, ms = 10_000) {
-  const deadline = Date.now() + ms;
-  while (!ready()) {
-    if (Date.now() > deadline) throw new Error("Timed out");
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
-
 const friend = (port: number, next: 1 | 2 = 2) =>
   minecraftClient({ port, hostname: ADDRESS, next, host: "::1" });
 
-/** Geyser as the bridge sees it: a loopback UDP socket that answers every datagram with a prefix. */
-async function fakeGeyser() {
-  const udp = createSocket("udp4");
-  udp.on("message", (datagram, from) => {
-    udp.send(
-      Buffer.concat([Buffer.from("geyser:"), datagram]),
-      from.port,
-      from.address,
-    );
+async function geyser() {
+  const fake = await fakeGeyser();
+  cleanup.push(() => {
+    fake.close();
   });
-  await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
-  cleanup.push(() => udp.close());
-  return udp.address().port;
+  return fake.port;
 }
-
-/** A RakNet unconnected ping: the only kind of datagram that may open a Bedrock flow. */
-const RAKNET_PING = Buffer.concat([
-  Buffer.from([0x01]),
-  Buffer.alloc(8),
-  Buffer.from("00ffff00fefefefefdfdfdfd12345678", "hex"),
-  Buffer.alloc(8),
-]);
 
 describe.skipIf(!existsSync(RELAY_BIN))("Online Sharing, end to end", () => {
   test("a Bedrock friend reaches Geyser through the Bedrock Relay Port", async () => {
     const { ports } = await relay();
-    const geyser = await fakeGeyser();
     const { paper, link } = await host(
       ports.agent,
       () => grant(600, ports.bedrock),
-      geyser,
+      await geyser(),
     );
     link.start();
     await until(() => link.state.kind === "active");
@@ -201,16 +119,9 @@ describe.skipIf(!existsSync(RELAY_BIN))("Online Sharing, end to end", () => {
       bedrockPort: ports.bedrock,
     });
 
-    const client = createSocket("udp6");
-    // Never closed: in Bun 1.2.13, closing this socket at teardown segfaults the test process
-    // (not reproducible in isolation). Unref lets the process exit with it open.
-    client.unref();
-    const reply = new Promise<Buffer>((resolve) =>
-      client.once("message", resolve),
-    );
-    client.send(RAKNET_PING, ports.bedrock, "::1");
+    const reply = await bedrockPing(ports.bedrock);
 
-    expect((await reply).toString("hex")).toBe(
+    expect(reply.toString("hex")).toBe(
       Buffer.concat([Buffer.from("geyser:"), RAKNET_PING]).toString("hex"),
     );
     expect(paper.connections).toHaveLength(0);
