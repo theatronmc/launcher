@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createSign, generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { PublicAddressTokenResponse } from "launcher/shared/core/public-address.ts";
 import { freePort } from "launcher-test/fixtures/net.ts";
+import { owned } from "launcher-test/fixtures/owned-resources.ts";
 
 export const CORE_DIR = resolve(
   process.env.THEATRON_CORE_DIR ??
@@ -37,13 +38,7 @@ export async function postgresContainer() {
   const run = randomBytes(4).toString("hex");
   const name = `theatron-conformance-postgres-${run}`;
   const password = randomBytes(12).toString("hex");
-  let removed = false;
-  const remove = () => {
-    if (removed) return;
-    removed = true;
-    spawnSync("docker", ["rm", "-f", "-v", name], { stdio: "ignore" });
-  };
-  process.once("exit", remove);
+  const remove = owned.container(name);
   docker(
     "run",
     "-d",
@@ -108,6 +103,29 @@ async function engineConfig(options: {
   return text;
 }
 
+/** `token`'s claims with `changes` applied, signed RS256 with `privateKeyPem`. */
+export function resign(
+  token: string,
+  privateKeyPem: string,
+  changes: Record<string, unknown>,
+): string {
+  const [header, payload] = token.split(".");
+  const claims = JSON.parse(
+    Buffer.from(payload, "base64url").toString("utf8"),
+  ) as Record<string, unknown>;
+  const input = `${header}.${Buffer.from(
+    JSON.stringify({ ...claims, ...changes }),
+  ).toString("base64url")}`;
+  return `${input}.${createSign("RSA-SHA256").update(input).sign(privateKeyPem).toString("base64url")}`;
+}
+
+/** A token's claims, unverified. */
+export function claimsOf(token: string): Record<string, unknown> {
+  return JSON.parse(
+    Buffer.from(token.split(".")[1], "base64url").toString("utf8"),
+  ) as Record<string, unknown>;
+}
+
 export class EngineError extends Error {
   constructor(
     readonly status: number,
@@ -122,6 +140,10 @@ export interface CoreEngine {
   issuer: string;
   baseDomain: string;
   publicKeyPem: string;
+  /** The engine's signing key, for tokens the engine would not issue. */
+  privateKeyPem: string;
+  /** The first operator, owner of the workspace `tenantId`. */
+  owner: { email: string; password: string };
   tenantId: string;
   createServer(name: string, bedrockSupport?: boolean): Promise<string>;
   /** `POST /api/tenants/servers/:id/public-address-token`, as the owner of `tenantId`. */
@@ -154,6 +176,7 @@ export async function startCoreEngine(options: {
       `${join(ENGINE_DIR, ".env")} exists and the engine would read it. Move it aside to run this suite.`,
     );
   const directory = await mkdtemp(join(tmpdir(), "conformance-engine-"));
+  const removeDirectory = owned.directory(directory);
   const keys = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     privateKeyEncoding: { type: "pkcs8", format: "pem" },
@@ -190,12 +213,18 @@ export async function startCoreEngine(options: {
       },
     },
   );
+  const releasePid = owned.pid(child.pid);
   const kill = () => {
     if (child.exitCode === null) child.kill("SIGKILL");
+    releasePid();
   };
-  process.once("exit", kill);
+  const abandon = (error: unknown): never => {
+    kill();
+    removeDirectory();
+    throw error;
+  };
   let output = "";
-  const setupToken = await new Promise<string>((ready, failed) => {
+  const booted = new Promise<string>((ready, failed) => {
     const timer = setTimeout(() => {
       failed(new Error(`The engine did not start in time:\n${output.slice(-4000)}`));
     }, 180_000);
@@ -214,6 +243,7 @@ export async function startCoreEngine(options: {
       failed(new Error(`The engine exited:\n${output.slice(-4000)}`));
     });
   });
+  const setupToken = await booted.catch(abandon);
 
   const owner = {
     email: `owner@${options.baseDomain}`,
@@ -238,14 +268,14 @@ export async function startCoreEngine(options: {
       name: "Conformance Owner",
       workspaceName: "Conformance",
     },
-  });
+  }).catch(abandon);
   let accessToken = "";
   const signIn = async () => {
     ({ accessToken } = await call<{ accessToken: string }>("/auth/login", {
       body: owner,
     }));
   };
-  await signIn();
+  await signIn().catch(abandon);
   /** As the owner; a lapsed access token is renewed once by signing in again. */
   const api = async <T>(
     path: string,
@@ -281,6 +311,8 @@ export async function startCoreEngine(options: {
     issuer: options.issuer,
     baseDomain: options.baseDomain,
     publicKeyPem: keys.publicKey,
+    privateKeyPem: keys.privateKey,
+    owner,
     tenantId: workspaceId,
     async createServer(name, bedrockSupport = false) {
       const { id } = await api<{ id: string }>("/api/tenants/servers", {
@@ -300,21 +332,13 @@ export async function startCoreEngine(options: {
     publicAddressToken,
     async shortLivedToken(serverId, lifetimeSeconds) {
       const issued = await publicAddressToken(serverId);
-      const [header, payload] = issued.token.split(".");
-      const claims = JSON.parse(
-        Buffer.from(payload, "base64url").toString("utf8"),
-      ) as Record<string, unknown>;
       const iat = Math.floor(Date.now() / 1000);
-      const input = `${header}.${Buffer.from(
-        JSON.stringify({ ...claims, iat, exp: iat + lifetimeSeconds }),
-      ).toString("base64url")}`;
-      const signature = createSign("RSA-SHA256")
-        .update(input)
-        .sign(keys.privateKey)
-        .toString("base64url");
       return {
         ...issued,
-        token: `${input}.${signature}`,
+        token: resign(issued.token, keys.privateKey, {
+          iat,
+          exp: iat + lifetimeSeconds,
+        }),
         expiresAt: new Date((iat + lifetimeSeconds) * 1000).toISOString(),
       };
     },
@@ -326,10 +350,9 @@ export async function startCoreEngine(options: {
           exited,
           new Promise((wake) => setTimeout(wake, 15_000)),
         ]);
-        kill();
       }
-      process.off("exit", kill);
-      await rm(directory, { recursive: true, force: true });
+      kill();
+      removeDirectory();
     },
   };
 }
