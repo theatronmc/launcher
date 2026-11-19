@@ -1,12 +1,13 @@
 /**
  * Online Sharing across two Theatron instances: two core engines (`THEATRON_CORE_DIR`, default
  * `../theatron`), each with its own database, signing key, issuer and Public Address domain, and two
- * relay processes (`RELAY_BIN`), each trusting only its own engine. Tokens come from each engine's
- * `public-address-token` endpoint and go through the launcher's own sharing code; Paper, Geyser and
- * the players are fakes. A stands in for a hosted instance, B for a self-hosted one.
+ * relays (`RELAY_BIN`, or the container image `RELAY_IMAGE`), each trusting only its own engine.
+ * Tokens come from each engine's `public-address-token` endpoint and go through the launcher's own
+ * sharing code; switching instances goes through `LauncherHost` and real account clients. Paper,
+ * Geyser and the players are fakes. A stands in for a hosted instance, B for a self-hosted one.
  *
- * Needs the relay built, the core checkout's dependencies installed and Docker. Without them the
- * suite is skipped. `bun run test:conformance`; see docs/online-sharing-conformance.md.
+ * Needs the relay, the core checkout's dependencies and Docker; without them the suite is skipped.
+ * `bun run test:conformance`; see docs/online-sharing-conformance.md.
  */
 import {
   afterAll,
@@ -16,29 +17,40 @@ import {
   expect,
   test,
 } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { LauncherCommand } from "launcher/shared/ipc.ts";
+import type { PluginReleaseDownload } from "launcher/shared/core/plugin-releases.ts";
 import type { PublicAddressTokenResponse } from "launcher/shared/core/public-address.ts";
+import { endStoredSession } from "launcher/main/account/end-stored-session.ts";
+import { LauncherClient } from "launcher/main/account/launcher-client.ts";
+import { sessionStore } from "launcher/main/account/session-store.ts";
+import { parseCommand } from "launcher/main/app/command.ts";
+import { LauncherHost } from "launcher/main/app/launcher-host.ts";
 import type { ActiveInstance } from "launcher/main/instance/active-instance.ts";
 import { discoverInstance } from "launcher/main/instance/discover-instance.ts";
 import { relayEndpoint } from "launcher/main/instance/origins.ts";
-import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
+import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
 import { saveJournal } from "launcher/main/local-servers/local-journal.ts";
-import type { LocalRuntime } from "launcher/main/local-servers/local-runtime.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
 import { RelayLink } from "launcher/main/sharing/relay-link.ts";
 import {
+  claimsOf,
   CORE_DIR,
   coreEngineAvailable,
+  resign,
   postgresContainer,
   startCoreEngine,
   type CoreEngine,
 } from "launcher-test/fixtures/core-engine.ts";
+import { plainSecret } from "launcher-test/fixtures/fake-instance.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
+import { attachFrontDoor } from "launcher-test/fixtures/local-front-door.ts";
 import { RELAY_TEST_CA } from "launcher-test/fixtures/fake-relay.ts";
 import { minecraftClient } from "launcher-test/fixtures/minecraft-client.ts";
 import { echoed, freePort } from "launcher-test/fixtures/net.ts";
@@ -46,7 +58,10 @@ import {
   bedrockPing,
   fakeGeyser,
   RAKNET_PING,
+  playerHost,
   RELAY_BIN,
+  RELAY_IMAGE,
+  relayAvailable,
   relayPorts,
   relayProcess,
   until,
@@ -54,12 +69,30 @@ import {
   type RelayProcess,
 } from "launcher-test/fixtures/relay-process.ts";
 import { rejection } from "launcher-test/fixtures/rejection.ts";
+import { webSignIn } from "launcher-test/fixtures/web-sign-in.ts";
 
 const RELAY_DIR =
   process.env.RELAY_DIR ?? resolve(import.meta.dirname, "../../relay");
 /** The v1 token vectors every side is tested against, pinned in docs/online-sharing-conformance.md. */
 const VECTORS_V1_SHA256 =
   "42cb67d11d278a81fe337c7e8b7525d2f04eb326108db89223db91f8544f6c18";
+
+/** A journal's plugin release; never downloaded, since Paper is not started here. */
+const SHARED_TARGET: PluginReleaseDownload = {
+  targetId: "conformance-target",
+  target: "paper-1.21.10",
+  version: "0.0.0",
+  channel: "release",
+  featured: false,
+  minecraftVersion: "1.21.10",
+  requiredJavaVersion: 21,
+  paperBuild: null,
+  paperServerSha256: null,
+  jarUrl: "https://example.invalid/plugin.jar",
+  jarSha256: "0".repeat(64),
+  jarSize: 0,
+  certificationKind: "verified",
+};
 
 const OFFLINE_LOGIN = JSON.stringify({
   text: "This Theatron server isn't online right now.",
@@ -75,8 +108,15 @@ interface Instance {
   bedrockServer: string;
 }
 
-const enabled = existsSync(RELAY_BIN) && coreEngineAvailable();
-const instances: Record<"a" | "b", Instance> = {} as never;
+const enabled = relayAvailable(RELAY_IMAGE) && coreEngineAvailable();
+const instances: Partial<Record<"a" | "b", Instance>> = {};
+/** Both instances; only called once `beforeAll` has started them. */
+function both(): { a: Instance; b: Instance } {
+  const { a, b } = instances;
+  if (!a || !b) throw new Error("The instances did not start");
+  return { a, b };
+}
+const PLAYER_HOST = playerHost(RELAY_IMAGE);
 let database: Awaited<ReturnType<typeof postgresContainer>> | undefined;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -87,7 +127,7 @@ async function startInstance(
   name: "a" | "b",
   databaseUri: string,
 ): Promise<Instance> {
-  const ports = await relayPorts();
+  const ports = await relayPorts(RELAY_IMAGE);
   const engine = await startCoreEngine({
     databaseUri,
     issuer: `conformance-instance-${name}`,
@@ -95,26 +135,57 @@ async function startInstance(
     relayEndpoint: `localhost:${String(ports.agent)}`,
     bedrockPort: ports.bedrock,
   });
-  const discovered = await discoverInstance(engine.origin);
-  if (!discovered.ok)
-    throw new Error(`Discovery failed: ${JSON.stringify(discovered.problem)}`);
-  const { instance } = discovered;
-  return {
-    name,
-    engine,
-    ports,
-    saved: {
-      profileId: crypto.randomUUID(),
-      instanceId: instance.instanceId,
-      panelOrigin: instance.panelOrigin,
-      apiOrigin: instance.apiOrigin,
-      relayEndpoint: instance.capabilities.onlineSharing?.relayEndpoint ?? null,
-      rootFingerprint: instance.trust?.rootFingerprint ?? null,
-      plugin: instance.plugin,
-    },
-    javaServer: await engine.createServer(`Java ${name}`),
-    bedrockServer: await engine.createServer(`Bedrock ${name}`, true),
-  };
+  try {
+    const discovered = await discoverInstance(engine.origin);
+    if (!discovered.ok)
+      throw new Error(
+        `Discovery failed: ${JSON.stringify(discovered.problem)}`,
+      );
+    const { instance } = discovered;
+    return {
+      name,
+      engine,
+      ports,
+      saved: {
+        profileId: crypto.randomUUID(),
+        instanceId: instance.instanceId,
+        panelOrigin: instance.panelOrigin,
+        apiOrigin: instance.apiOrigin,
+        relayEndpoint:
+          instance.capabilities.onlineSharing?.relayEndpoint ?? null,
+        rootFingerprint: instance.trust?.rootFingerprint ?? null,
+        plugin: instance.plugin,
+      },
+      javaServer: await engine.createServer(`Java ${name}`),
+      bedrockServer: await engine.createServer(`Bedrock ${name}`, true),
+    };
+  } catch (error) {
+    await engine.stop();
+    throw error;
+  }
+}
+
+/** The relay that runs: the binary and its checkout's commit, or the image and the commit it labels. */
+function relayArtifact(): string {
+  if (RELAY_IMAGE) {
+    const inspect = spawnSync(
+      "docker",
+      [
+        "image",
+        "inspect",
+        "-f",
+        '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}',
+        RELAY_IMAGE,
+      ],
+      { encoding: "utf8" },
+    ).stdout.trim();
+    const [id, revision] = inspect.split(" ");
+    return `image ${RELAY_IMAGE} (${id}), relay commit ${revision || "unknown"}`;
+  }
+  const commit = spawnSync("git", ["-C", RELAY_DIR, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).stdout.trim();
+  return `binary ${RELAY_BIN}, relay commit ${commit || "unknown"}`;
 }
 
 /** The instance's relay on its published ports, trusting only its engine. */
@@ -124,6 +195,7 @@ async function relay(instance: Instance, limits?: Record<string, number>) {
     issuer: instance.engine.issuer,
     ports: instance.ports,
     limits,
+    image: RELAY_IMAGE,
   });
   cleanup.push(() => running.close());
   return running;
@@ -178,7 +250,7 @@ const friend = (instance: Instance, hostname: string, next: 1 | 2 = 2) => {
     port: instance.ports.minecraft,
     hostname,
     next,
-    host: "::1",
+    host: PLAYER_HOST,
   });
   cleanup.push(() => client.socket.destroy());
   return client;
@@ -201,18 +273,21 @@ const addressOf = (link: RelayLink) => {
 
 describe.skipIf(!enabled)("Online Sharing across two instances", () => {
   beforeAll(async () => {
+    console.log(`Relay: ${relayArtifact()}`);
     database = await postgresContainer();
     const container = database;
-    const [a, b] = await Promise.all([
+    const [a, b] = await Promise.allSettled([
       startInstance("a", container.database("instance_a")),
       startInstance("b", container.database("instance_b")),
     ]);
-    instances.a = a;
-    instances.b = b;
+    if (a.status === "fulfilled") instances.a = a.value;
+    if (b.status === "fulfilled") instances.b = b.value;
+    for (const started of [a, b])
+      if (started.status === "rejected") throw started.reason;
   }, 300_000);
 
   afterAll(async () => {
-    await Promise.all(
+    await Promise.allSettled(
       Object.values(instances).map((instance) => instance.engine.stop()),
     );
     database?.remove();
@@ -247,17 +322,32 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
     ).toEqual([VECTORS_V1_SHA256, VECTORS_V1_SHA256, VECTORS_V1_SHA256]);
   });
 
-  test("each instance publishes its own relay and signs with its own issuer and domain", () => {
-    const { a, b } = instances;
-    expect(a.saved.relayEndpoint).toBe(`localhost:${String(a.ports.agent)}`);
-    expect(b.saved.relayEndpoint).toBe(`localhost:${String(b.ports.agent)}`);
+  test("each instance publishes its own relay and signs with its own key, issuer and domain", async () => {
+    const { a, b } = both();
     expect(a.saved.instanceId).not.toBe(b.saved.instanceId);
     expect(a.engine.publicKeyPem).not.toBe(b.engine.publicKeyPem);
+    for (const instance of [a, b]) {
+      expect(instance.saved.relayEndpoint).toBe(
+        `localhost:${String(instance.ports.agent)}`,
+      );
+      const { token, address } = await instance.engine.publicAddressToken(
+        instance.javaServer,
+      );
+      expect(claimsOf(token)).toMatchObject({
+        type: "public-address",
+        sub: instance.javaServer,
+        tenantId: instance.engine.tenantId,
+        address,
+        iss: instance.engine.issuer,
+        aud: "theatron-relay",
+      });
+      expect(address).toEndWith(`.${instance.engine.baseDomain}`);
+    }
   });
 
   for (const name of ["a", "b"] as const) {
     describe(`instance ${name.toUpperCase()}`, () => {
-      const instance = () => instances[name];
+      const instance = () => both()[name];
       const token =
         (serverId = instance().javaServer) =>
         () =>
@@ -276,7 +366,10 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
           "in-game bytes",
         );
         expect(fake.connections).toHaveLength(1);
-        expect(fake.connections[0].source.address).toBe("::1");
+        // Docker's port forwarding replaces the player's address with its own.
+        if (RELAY_IMAGE)
+          expect(isIP(fake.connections[0].source.address)).not.toBe(0);
+        else expect(fake.connections[0].source.address).toBe("::1");
       });
 
       test("a Bedrock friend reaches Geyser through the Bedrock Relay Port", async () => {
@@ -296,7 +389,7 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
           bedrockPort: instance().ports.bedrock,
         });
 
-        const reply = await bedrockPing(instance().ports.bedrock);
+        const reply = await bedrockPing(instance().ports.bedrock, PLAYER_HOST);
 
         expect(reply.toString("hex")).toBe(
           Buffer.concat([Buffer.from("geyser:"), RAKNET_PING]).toString("hex"),
@@ -424,7 +517,7 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
 
   describe("across instances", () => {
     test("a token is refused by the other instance's relay", async () => {
-      const { a, b } = instances;
+      const { a, b } = both();
       await relay(a);
       await relay(b);
 
@@ -444,8 +537,51 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
       expect(bAtA.link.state).toEqual({ kind: "stopped", reason: "bad_token" });
     });
 
-    test("an address under one instance's domain is offline at the other's relay", async () => {
-      const { a, b } = instances;
+    test("a relay refuses its own issuer under the other engine's key, and its own key under the other issuer", async () => {
+      const { a, b } = both();
+      await relay(a);
+      await relay(b);
+      const cases = [
+        // [relay, token claims from, signing engine, issuer]
+        [a, a, b, a],
+        [b, b, a, b],
+        [a, a, a, b],
+        [b, b, b, a],
+      ] as const;
+      const links = await Promise.all(
+        cases.map(async ([at, from, key, issuer]) => {
+          const { token, ...grant } = await from.engine.publicAddressToken(
+            from.javaServer,
+          );
+          const forged = resign(token, key.engine.privateKeyPem, {
+            iss: issuer.engine.issuer,
+          });
+          return (
+            await share(at, () => Promise.resolve({ ...grant, token: forged }))
+          ).link;
+        }),
+      );
+
+      await until(() => links.every((link) => link.state.kind === "stopped"));
+      for (const link of links)
+        expect(link.state).toEqual({ kind: "stopped", reason: "bad_token" });
+      // The same re-signing with the relay's own key and issuer is accepted.
+      const { token, ...grant } = await a.engine.publicAddressToken(
+        a.javaServer,
+      );
+      const control = await share(a, () =>
+        Promise.resolve({
+          ...grant,
+          token: resign(token, a.engine.privateKeyPem, {
+            iss: a.engine.issuer,
+          }),
+        }),
+      );
+      await until(() => control.link.state.kind === "active");
+    });
+
+    test("the relays share no routing table: an address routed by B is offline at A", async () => {
+      const { a, b } = both();
       await relay(a);
       await relay(b);
       const { link } = await share(b, () =>
@@ -459,7 +595,7 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
     });
 
     test("one Paper shared on both instances keeps two independent sessions", async () => {
-      const { a, b } = instances;
+      const { a, b } = both();
       const relayA = await relay(a);
       const relayB = await relay(b);
       const local = await paper();
@@ -506,15 +642,16 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
     });
 
     test("switching the active instance routes a server through its own instance's relay only", async () => {
-      const { a, b } = instances;
+      const { a, b } = both();
       const relayA = await relay(a);
       const relayB = await relay(b);
-      const root = await mkdtemp(join(tmpdir(), "conformance-servers-"));
+      const root = await mkdtemp(join(tmpdir(), "conformance-launcher-"));
       cleanup.push(() => rm(root, { recursive: true, force: true }));
+      const servers = join(root, "local-servers");
       const journal = async (instance: Instance) => {
         const id = crypto.randomUUID();
-        await mkdir(join(root, id));
-        await saveJournal(join(root, id), {
+        await mkdir(join(servers, id), { recursive: true });
+        await saveJournal(join(servers, id), {
           v: 2,
           id,
           instance: {
@@ -528,7 +665,7 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
           serverId: instance.javaServer,
           name: `Server on ${instance.name}`,
           ramMb: 2048,
-          target: { targetId: "t" } as never,
+          target: SHARED_TARGET,
           eulaAcceptedAt: "2026-11-19T10:00:00.000Z",
           phase: "stopped",
           complete: true,
@@ -537,21 +674,54 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
       };
       const onA = await journal(a);
       const onB = await journal(b);
-      // The launcher's account client follows the active instance; so does this one.
-      let active = a;
-      const refuse = () => Promise.reject(new Error("Not used"));
-      const cloud: RuntimeCloud = {
-        authorize: refuse,
-        admit: refuse,
-        enrollment: refuse,
-        extensions: refuse,
-        link: refuse,
-        publicAddressToken: (tenantId, serverId) =>
-          active.engine.publicAddressToken(serverId, tenantId),
-      };
+
+      // The launcher's own composition, as main.ts builds it: saved profiles from each instance's
+      // discovery document, one account client per profile signed in through the browser flow, and
+      // local servers asking the active client for tokens.
+      const profiles = new InstanceProfiles({ directory: root });
+      await profiles.load();
+      const profileOf = new Map<Instance, string>();
+      for (const instance of [a, b]) {
+        const found = await profiles.discover(instance.engine.origin);
+        if (!found.ok) throw new Error(found.problem.code);
+        profileOf.set(instance, (await profiles.save(found.instance)).id);
+      }
+      await profiles.select(profileOf.get(a) ?? null);
+      const browsers = new Map(
+        [a, b].map((instance) => {
+          const browser = webSignIn(instance.engine.origin);
+          browser.as(
+            instance.engine.owner.email,
+            instance.engine.owner.password,
+          );
+          return [instance.engine.origin, browser] as const;
+        }),
+      );
+      const host = new LauncherHost({
+        profiles,
+        parseCommand,
+        defaultInstance: null,
+        endSession: (profile) =>
+          endStoredSession(
+            sessionStore(profiles.directoryOf(profile.id), plainSecret),
+            profile.apiOrigin,
+          ),
+        createClient: (profile) =>
+          new LauncherClient({
+            config: {
+              apiOrigin: profile.apiOrigin,
+              panelOrigin: profile.panelOrigin,
+            },
+            store: sessionStore(profiles.directoryOf(profile.id), plainSecret),
+            parseCommand,
+            openExternal: () => Promise.resolve(),
+            oauth: browsers.get(profile.apiOrigin)?.oauth,
+          }),
+      });
+      await host.initialize();
       const local = new LocalServers({
-        root,
-        cloud,
+        root: servers,
+        cloud: host.runtimeCloud(),
         relayCa: RELAY_TEST_CA,
         secret: () => {
           throw new Error("No secrets needed");
@@ -559,36 +729,33 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
         legacyApiOrigin: null,
       });
       await local.initialize();
+      await host.attachLocalServers(local);
       cleanup.push(() => local.shutdown());
-      // The front door a running Paper would have opened: Paper itself is out of scope here.
-      const runtimes = (
-        local as unknown as { runtimes: Map<string, LocalRuntime> }
-      ).runtimes;
-      for (const id of [onA, onB]) {
-        const runtime = runtimes.get(id);
-        if (!runtime) throw new Error("Server not loaded");
-        runtime.frontDoor = (await paper()).door;
-      }
-      const sharing = (id: string) =>
-        local.views(null).find((row) => row.id === id)?.sharing;
+      for (const id of [onA, onB])
+        attachFrontDoor(local, id, (await paper()).door);
+      const run = async (command: LauncherCommand) => {
+        const result = await host.invoke(command);
+        if (!result.ok) throw new Error(result.message);
+        return result.state;
+      };
       const sharedAt = (id: string) => {
-        const state = sharing(id);
+        const state = local.views(null).find((row) => row.id === id)?.sharing;
         return state?.kind === "active" ? state.address : null;
       };
 
-      await local.bindInstances([a.saved, b.saved], a.saved.profileId);
-      await local.setOnlineSharing(onA, true);
-      await until(() => sharing(onA)?.kind === "active");
+      await run({ kind: "loginBrowser" });
+      await run({ kind: "setOnlineSharing", runtimeId: onA, enabled: true });
+      await until(() => sharedAt(onA) !== null);
       expect(sharedAt(onA)).toEndWith(".play.a.sharing.test");
       await routed(relayA, 1);
       await routed(relayB, 0);
       expect(local.views(null).map((row) => row.id)).toEqual([onA]);
 
-      await local.setOnlineSharing(onA, false);
-      active = b;
-      await local.bindInstances([a.saved, b.saved], b.saved.profileId);
-      await local.setOnlineSharing(onB, true);
-      await until(() => sharing(onB)?.kind === "active");
+      await run({ kind: "setOnlineSharing", runtimeId: onA, enabled: false });
+      await run({ kind: "selectProfile", profileId: profileOf.get(b) ?? "" });
+      await run({ kind: "loginBrowser" });
+      await run({ kind: "setOnlineSharing", runtimeId: onB, enabled: true });
+      await until(() => sharedAt(onB) !== null);
 
       const addressB = sharedAt(onB) ?? "";
       expect(addressB).toEndWith(".play.b.sharing.test");
@@ -606,5 +773,5 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
 
 if (!enabled)
   console.log(
-    `Online Sharing conformance skipped: needs ${RELAY_BIN}, a core checkout with dependencies at ${CORE_DIR}, and Docker.`,
+    `Online Sharing conformance skipped: needs ${RELAY_IMAGE ? `the image ${RELAY_IMAGE}` : RELAY_BIN}, a core checkout with dependencies at ${CORE_DIR}, and Docker.`,
   );
