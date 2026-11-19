@@ -34,6 +34,7 @@ bun run dev          # build, start Electron, rebuild and restart on changes
 bun run gate         # format:check, typecheck, lint, test, build; stops at the first failure
 bun run test         # unit tests next to the code, plus test/*.test.ts
 bun run test:integration   # slow, opt-in tests against real Java, Paper and relay processes
+bun run test:conformance   # Online Sharing across two engines and two relays (docs/online-sharing-conformance.md)
 ```
 
 The launcher has no instance compiled in. The API origin, the panel origin and the Online Sharing relay all come from the instance's discovery document (`/.well-known/theatron-instance`), read when an instance is added and again each time it becomes active. The build only names the address offered on first run:
@@ -88,7 +89,7 @@ src/
 test/                integration and system tests, fixtures
 scripts/             build, dev, gate, sync-core-contract
 build/icons/         packaging icons
-docs/                instances and release documentation
+docs/                instances, release and Online Sharing conformance documentation
 ```
 
 ## Conventions
