@@ -2,11 +2,11 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { existsSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { freePort } from "launcher-test/fixtures/net.ts";
-import { owned } from "launcher-test/fixtures/owned-resources.ts";
+import { owned, RUN_LABEL } from "launcher-test/fixtures/owned-resources.ts";
 
 export const RELAY_BIN =
   process.env.RELAY_BIN ??
@@ -125,14 +125,12 @@ function imageRunner(
   return {
     async start() {
       remove?.();
-      remove = owned.container(name);
-      const run = docker(
-        "run",
-        "-d",
-        "--name",
-        name,
+      remove = null;
+      remove = await owned.start(name, [
         "--label",
         "com.theatronmc.conformance=online-sharing",
+        "--label",
+        RUN_LABEL,
         "-v",
         `${directory}:/etc/theatron-relay:ro`,
         "-v",
@@ -143,16 +141,24 @@ function imageRunner(
         ...publish(ports.bedrock, "udp"),
         image,
         "/etc/theatron-relay/relay.toml",
-      );
-      if (run.status !== 0) throw new Error(`docker run: ${run.stderr}`);
-      const deadline = Date.now() + 30_000;
-      for (;;) {
-        const logs = docker("logs", name);
-        if (`${logs.stdout}${logs.stderr}`.includes("Listening")) return;
-        if (docker("inspect", "-f", "{{.State.Running}}", name).stdout.trim() !== "true")
-          throw new Error(`Relay exited:\n${logs.stdout}${logs.stderr}`);
-        if (Date.now() > deadline) throw new Error("The relay did not start");
-        await new Promise((wake) => setTimeout(wake, 100));
+      ]);
+      try {
+        const deadline = Date.now() + 30_000;
+        for (;;) {
+          const logs = docker("logs", name);
+          if (`${logs.stdout}${logs.stderr}`.includes("Listening")) return;
+          if (
+            docker("inspect", "-f", "{{.State.Running}}", name).stdout.trim() !==
+            "true"
+          )
+            throw new Error(`Relay exited:\n${logs.stdout}${logs.stderr}`);
+          if (Date.now() > deadline) throw new Error("The relay did not start");
+          await new Promise((wake) => setTimeout(wake, 100));
+        }
+      } catch (error) {
+        remove();
+        remove = null;
+        throw error;
       }
     },
     async stop() {
@@ -191,7 +197,27 @@ export async function relayProcess(options: {
   const ports = options.ports ?? (await relayPorts(image));
   const directory = await mkdtemp(join(tmpdir(), "relay-process-"));
   const removeDirectory = owned.directory(directory);
-  await writeFile(join(directory, "engine.pub"), options.publicKeyPem);
+  try {
+    return await startRelay(options, ports, directory, image, removeDirectory);
+  } catch (error) {
+    removeDirectory();
+    throw error;
+  }
+}
+
+async function startRelay(
+  options: { publicKeyPem: string; issuer: string; limits?: Record<string, number> },
+  ports: RelayPorts,
+  directory: string,
+  image: string | undefined,
+  removeDirectory: () => void,
+): Promise<RelayProcess> {
+  // The directory holds the engine's public key and the relay config, nothing secret. The image
+  // runs as a non-root user that must be able to read it through the bind mount.
+  await chmod(directory, 0o755);
+  await writeFile(join(directory, "engine.pub"), options.publicKeyPem, {
+    mode: 0o644,
+  });
   const at = (path: string) =>
     image ? `/etc/theatron-relay/${path}` : join(directory, path);
   const tls = (file: string) =>
@@ -222,6 +248,7 @@ issuer = "${options.issuer}"
 [limits]
 ${limits}
 `,
+    { mode: 0o644 },
   );
   const runner = image
     ? imageRunner(image, directory, ports)

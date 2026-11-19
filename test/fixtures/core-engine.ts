@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { PublicAddressTokenResponse } from "launcher/shared/core/public-address.ts";
 import { freePort } from "launcher-test/fixtures/net.ts";
-import { owned } from "launcher-test/fixtures/owned-resources.ts";
+import { owned, RUN_ID, RUN_LABEL } from "launcher-test/fixtures/owned-resources.ts";
 
 export const CORE_DIR = resolve(
   process.env.THEATRON_CORE_DIR ??
@@ -35,40 +35,40 @@ function docker(...args: string[]): string {
  * `remove()` deletes it by the name it was created under, with its volumes.
  */
 export async function postgresContainer() {
-  const run = randomBytes(4).toString("hex");
-  const name = `theatron-conformance-postgres-${run}`;
+  const name = `theatron-conformance-postgres-${RUN_ID}`;
   const password = randomBytes(12).toString("hex");
-  const remove = owned.container(name);
-  docker(
-    "run",
-    "-d",
-    "--name",
-    name,
+  const remove = await owned.start(name, [
     "--label",
     "com.theatronmc.conformance=online-sharing",
     "--label",
-    `com.theatronmc.conformance.run=${run}`,
+    RUN_LABEL,
     "-p",
     "127.0.0.1::5432",
     "-e",
     `POSTGRES_PASSWORD=${password}`,
     "postgres:16-alpine",
-  );
-  const port = Number(/:(\d+)$/.exec(docker("port", name, "5432/tcp"))?.[1]);
-  const deadline = Date.now() + 60_000;
-  while (
-    spawnSync("docker", [
-      "exec",
-      name,
-      "pg_isready",
-      "-h",
-      "127.0.0.1",
-      "-U",
-      "postgres",
-    ]).status !== 0
-  ) {
-    if (Date.now() > deadline) throw new Error(`${name} was not ready`);
-    await new Promise((wake) => setTimeout(wake, 500));
+  ]);
+  let port: number;
+  try {
+    port = Number(/:(\d+)$/.exec(docker("port", name, "5432/tcp"))?.[1]);
+    const deadline = Date.now() + 60_000;
+    while (
+      spawnSync("docker", [
+        "exec",
+        name,
+        "pg_isready",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        "postgres",
+      ]).status !== 0
+    ) {
+      if (Date.now() > deadline) throw new Error(`${name} was not ready`);
+      await new Promise((wake) => setTimeout(wake, 500));
+    }
+  } catch (error) {
+    remove();
+    throw error;
   }
   return {
     name,

@@ -70,13 +70,13 @@ RELAY_IMAGE=theatron-relay:conformance bun run test:conformance  # the image
 
 The run prints which relay ran: the binary's path and its checkout's commit, or the image ID and the commit in its `org.opencontainers.image.revision` label. In image mode each relay is a container with its ports published on `127.0.0.1` under the same numbers, Bedrock as UDP; players connect over IPv4, and Paper sees the address Docker's port forwarding connects from rather than the player's.
 
-The suite starts one `postgres:16-alpine` container named `theatron-conformance-postgres-<run>`, and in image mode one `theatron-conformance-relay-<id>` container per relay, all labelled `com.theatronmc.conformance=online-sharing`. Engines run in development mode with an in-memory instance trust root, on free loopback ports; their first operator is created through the setup link each engine logs at boot. Everything the run creates (containers by name, engine and relay processes by PID, temporary directories holding the engines' keys) is removed at the end, when an engine fails to boot, and on `SIGINT` or `SIGTERM`. After a `SIGKILL`, remove what is left by label:
+The suite starts one `postgres:16-alpine` container named `theatron-conformance-postgres-<run>`, and in image mode one `theatron-conformance-relay-<id>` container per relay, all labelled `com.theatronmc.conformance=online-sharing`. Engines run in development mode with an in-memory instance trust root, on free loopback ports; their first operator is created through the setup link each engine logs at boot. Everything the run creates (containers by name, engine and relay processes by PID, temporary directories holding the engines' keys) is removed in `afterAll`, when an engine or relay fails to start, and on `SIGINT` or `SIGTERM`; Bun's test runner does not run exit handlers, so nothing depends on one. After a `SIGKILL` or a crashed test process, remove what is left by the run's id. The run prints it at the start (`Run: <run>`); every container carries the label `com.theatronmc.conformance.run=<run>`:
 
 ```sh
-docker rm -f -v $(docker ps -aq --filter label=com.theatronmc.conformance=online-sharing)
+docker rm -f -v $(docker ps -aq --filter label=com.theatronmc.conformance.run=<run>)
 ```
 
-Each container also carries `com.theatronmc.conformance.run=<run>` (Postgres) so one run's resources can be told apart. A run takes about 35 seconds with the binary and 45 to 75 with the image, once images are pulled.
+Filtering on `com.theatronmc.conformance=online-sharing` alone also matches other runs' live containers. A run takes about 35 seconds with the binary and 45 to 75 with the image, once images are pulled.
 
 The suite runs locally only: no relay image is published yet, and CI has no image to pull. It joins CI once relay images are published.
 

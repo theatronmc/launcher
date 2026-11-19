@@ -48,6 +48,7 @@ import {
   startCoreEngine,
   type CoreEngine,
 } from "launcher-test/fixtures/core-engine.ts";
+import { removeAll, RUN_ID } from "launcher-test/fixtures/owned-resources.ts";
 import { plainSecret } from "launcher-test/fixtures/fake-instance.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { attachFrontDoor } from "launcher-test/fixtures/local-front-door.ts";
@@ -273,7 +274,7 @@ const addressOf = (link: RelayLink) => {
 
 describe.skipIf(!enabled)("Online Sharing across two instances", () => {
   beforeAll(async () => {
-    console.log(`Relay: ${relayArtifact()}`);
+    console.log(`Run: ${RUN_ID}\nRelay: ${relayArtifact()}`);
     database = await postgresContainer();
     const container = database;
     const [a, b] = await Promise.allSettled([
@@ -291,6 +292,7 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
       Object.values(instances).map((instance) => instance.engine.stop()),
     );
     database?.remove();
+    removeAll();
   });
 
   test("engine, relay and launcher pin the same v1 token vectors", async () => {
