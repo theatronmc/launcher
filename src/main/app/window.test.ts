@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Session, WebContents } from "electron";
 import launcherPackage from "launcher-package" with { type: "json" };
@@ -149,20 +149,17 @@ describe("the packaged application's fuses", () => {
 describe("the renderer page", () => {
   const page = join(import.meta.dir, "../../renderer/index.html");
 
-  test.skipIf(!existsSync(page))(
-    "carries a Content-Security-Policy that allows no remote content",
-    () => {
-      const policy =
-        /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(
-          readFileSync(page, "utf8"),
-        )?.[1];
-      expect(policy).toBeDefined();
-      expect(policy).toContain("default-src 'none'");
-      expect(policy).toContain("script-src 'self'");
-      expect(policy).toContain("connect-src 'none'");
-      expect(policy).toContain("object-src 'none'");
-      expect(policy).toContain("frame-src 'none'");
-      expect(policy).not.toContain("unsafe-eval");
-    },
-  );
+  test("carries a Content-Security-Policy that allows no remote content", () => {
+    const policy =
+      /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(
+        readFileSync(page, "utf8"),
+      )?.[1];
+    expect(policy).toBeDefined();
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain("connect-src 'none'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("frame-src 'none'");
+    expect(policy).not.toContain("unsafe-eval");
+  });
 });

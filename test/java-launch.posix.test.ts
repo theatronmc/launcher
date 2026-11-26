@@ -1,3 +1,4 @@
+import type { Subprocess } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import {
 } from "launcher/main/paper/java-launch.ts";
 
 let directory: string;
+let node: Subprocess<"ignore", "pipe", "inherit"> | undefined;
 let java: string;
 
 function run({ process: child }: LaunchedJava) {
@@ -20,7 +22,7 @@ function run({ process: child }: LaunchedJava) {
   return { output: () => output, closed };
 }
 
-describe.skipIf(process.platform === "win32")("the console relay", () => {
+describe("the console relay", () => {
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), "theatron-java-launch-"));
     java = join(directory, "java");
@@ -39,6 +41,7 @@ sleep 30
     await chmod(java, 0o755);
   });
   afterAll(async () => {
+    node?.kill();
     await rm(directory, { recursive: true, force: true });
   });
 
@@ -59,16 +62,32 @@ sleep 30
     expect(output()).toBe("got:say hi\ngot:stop\n");
   });
 
+  // Run under Node, the launcher's runtime: Bun's extra-stdio socket drops the pid in about a third
+  // of launches, so a Bun-side launch would be flaky and prove nothing about production.
   test("tells Java's own pid, not the relay's", async () => {
-    const launched = launchJava({ java, args: [], directory });
-    const { closed } = run(launched);
-    const pid = await launched.javaPid;
-    launched.process.stdin.write("stop\n");
-    await closed;
-    expect(pid).toBe(
+    const harness = join(directory, "harness.mjs");
+    const built = await Bun.build({
+      entrypoints: [join(import.meta.dir, "fixtures/java-launch-harness.ts")],
+      target: "node",
+      outdir: directory,
+      naming: "harness.mjs",
+    });
+    expect(built.success).toBe(true);
+    node = Bun.spawn(["node", harness, java, directory], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    const stdout = await new Response(node.stdout).text();
+    expect(await node.exited).toBe(0);
+    const reported = JSON.parse(stdout) as {
+      javaPid: number | null;
+      relayPid: number;
+    };
+    expect(reported.javaPid).toBe(
       Number(await readFile(join(directory, "pid.txt"), "utf8")),
     );
-    expect(pid).not.toBe(launched.process.pid);
+    expect(reported.javaPid).not.toBe(reported.relayPid);
   });
 
   test("refuses a Java that cannot be executed", () => {

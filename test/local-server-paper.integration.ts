@@ -5,11 +5,11 @@
  * failed setup preserves a playable Paper process and its world without reporting cloud readiness.
  * No local-development setting, preloaded providers, system Java or existing world is used.
  *
- * Opt-in: it downloads Java and Paper and takes minutes. Build a plugin target in the core checkout
- * (`THEATRON_CORE_DIR`, default `../theatron`: `./gradlew -Ptarget=paper-1.21.4 ...`), then run
- * `LAUNCHER_REAL_PAPER=true bun test --timeout 900000 test/local-server-paper.integration.ts`.
+ * Part of `bun run test:integration`: it downloads Java and Paper and takes minutes, and fails
+ * without a plugin target built in the core checkout (`THEATRON_CORE_DIR`, default `../theatron`:
+ * `./gradlew -Ptarget=paper-1.21.4 ...`).
  */
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
@@ -50,12 +50,17 @@ const kernelFile = join(
   "libs",
   `theatron-plugin-${LANE}.jar`,
 );
-const enabled =
-  process.env.LAUNCHER_REAL_PAPER === "true" && existsSync(kernelFile);
 
 const never = (message: string) => () => Promise.reject(new Error(message));
 
-describe.skipIf(!enabled)("a clean local server on real Paper", () => {
+describe("a clean local server on real Paper", () => {
+  beforeAll(() => {
+    if (!existsSync(kernelFile))
+      throw new Error(
+        `The real Paper suite needs a built plugin at ${kernelFile}: build the ${LANE} target in the core checkout (THEATRON_CORE_DIR, default ../theatron).`,
+      );
+  });
+
   test(
     "boots before unavailable enrollment; failed setup retains the world and stops cleanly",
     async () => {

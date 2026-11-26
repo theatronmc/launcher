@@ -32,8 +32,8 @@ Requirements: [Bun](https://bun.sh) 1.3.11 (the version in `packageManager`). El
 bun install
 bun run dev          # build, start Electron, rebuild and restart on changes
 bun run gate         # format:check, typecheck, lint, test, build; stops at the first failure
-bun run test         # unit tests next to the code, plus test/*.test.ts
-bun run test:integration   # slow, opt-in tests against real Java, Paper and relay processes; needs the relay built (cargo build in ../relay, or RELAY_BIN)
+bun run test         # unit tests next to the code, plus test/*.test.ts; reports no skips, and runs only the current platform's `*.posix.test.ts` or `*.win32.test.ts` files
+bun run test:integration   # tests that need a JDK 21+ (LAUNCHER_TEST_JAVA_HOME or JAVA_HOME), a LAN address, the relay binary (built with cargo build in ../relay when missing, or RELAY_BIN) and a plugin jar built in the core checkout; lists whatever is missing and exits 1
 bun run test:conformance   # Online Sharing across two engines and two relays; needs the relay built too, plus Docker and a core checkout (docs/online-sharing-conformance.md)
 ```
 
@@ -94,10 +94,10 @@ docs/                instances, release and Online Sharing conformance documenta
 
 ## Conventions
 
-- Imports use the `launcher/*` alias for `src/*` (and `launcher-test/*` for `test/*`). Relative imports are an ESLint error in `src/`, `test/` and `scripts/`.
+- Imports use the `launcher/*` alias for `src/*` (`launcher-test/*` for `test/*` and `launcher-scripts/*` for `scripts/*`). Relative imports are an ESLint error in `src/`, `test/` and `scripts/`.
 - No `index.ts` barrel files. Import the file that defines the thing.
 - One React component per file. File and folder names are kebab-case.
-- Unit tests sit next to the code as `*.test.ts`. Tests in `test/` may import `src/`; `src/` never imports `test/`, so tests that need `test/fixtures/` (real sockets, a fake Paper or relay) live in `test/`. `test/*.integration.ts` and `test/*.system.ts` are the slow suites `bun run test:integration` runs; the Java suites skip themselves without a JDK in `JAVA_HOME` or `LAUNCHER_TEST_JAVA_HOME`, while the Online Sharing system suite fails without a built relay (`cargo build` in the relay repository, or `RELAY_BIN`).
+- Unit tests sit next to the code as `*.test.ts`. Tests in `test/` may import `src/`; `src/` never imports `test/`, so tests that need `test/fixtures/` (real sockets, a fake Paper or relay) live in `test/`. `test/*.integration.ts` and `test/*.system.ts` are the suites that need a JDK, a LAN address, a built relay or the real Paper plugin; `bun run test:integration` checks those first, lists what is missing and exits non-zero, and `test/*.integration.ts` files also fail with a message of their own when run directly. Nothing is skipped: the default suite never contains such a test. Platform-specific tests are separate files, `*.posix.*` (macOS and Linux) and `*.win32.*` (Windows), and both runners register only the current platform's. CI runs `bun run gate` (the default suite) on `macos-latest` and `windows-latest`, so macOS runs the POSIX files and Windows the Windows ones (none yet). `test:integration` and `test:conformance` are run by hand; no CI runner covers them yet. The Java-launch test runs its code under `node`, the runtime the launcher uses, which must be on the `PATH`.
 - `eslint-plugin-boundaries` enforces the dependency direction:
   - `shared` imports only `shared`; `preload` imports only `preload` and `shared`.
   - Main domains form an acyclic graph. Every domain imports itself, `main/platform` and `shared`; beyond that only `account` may import `instance`, and `local-servers` may import `instance`, `paper` and `sharing`. `main/app` may import every main domain. No other domain imports another: a collaborator that would need one is injected from `main/app` (the consumer declares the port type). The graph is `MAIN_DOMAIN_EDGES` in `eslint.config.js`. Main never imports `renderer` or `preload`.
