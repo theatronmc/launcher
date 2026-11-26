@@ -55,10 +55,14 @@ async function eventually(check: () => boolean) {
   }
 }
 
-describe.skipIf(!JDK)("Paper process with a real Java child", () => {
+describe("Paper process with a real Java child", () => {
   beforeAll(async () => {
+    if (!JDK)
+      throw new Error(
+        "These tests need a JDK 21 or newer: set LAUNCHER_TEST_JAVA_HOME or JAVA_HOME.",
+      );
     directory = await mkdtemp(join(tmpdir(), "theatron-paper-process-"));
-    const home = JDK ?? "";
+    const home = JDK;
     java = join(
       home,
       "bin",
@@ -294,9 +298,8 @@ console.log("PARENT_READY");
     );
   });
 
-  test.skipIf(process.platform === "win32")(
-    "a killed supervisor still stops Java, and the retry fence holds until Java has saved",
-    async () => {
+  if (process.platform !== "win32")
+    test("a killed supervisor still stops Java, and the retry fence holds until Java has saved", async () => {
       const { child, options, runtime } = await fixture("orphan");
       let javaPid: number | undefined;
       try {
@@ -321,12 +324,10 @@ console.log("PARENT_READY");
       } finally {
         if (javaPid && !exited(javaPid)) process.kill(javaPid, "SIGTERM");
       }
-    },
-  );
+    });
 
-  test.skipIf(process.platform === "win32")(
-    "the folder stays refused while Java outlives both its relay and its supervisor",
-    async () => {
+  if (process.platform !== "win32")
+    test("the folder stays refused while Java outlives both its relay and its supervisor", async () => {
       const { child, options, runtime } = await fixture("orphan");
       let javaPid: number | undefined;
       try {
@@ -371,8 +372,7 @@ console.log("PARENT_READY");
       } finally {
         if (javaPid && !exited(javaPid)) process.kill(javaPid, "SIGTERM");
       }
-    },
-  );
+    });
 
   test("stop issued immediately after start does not leave a running child", async () => {
     const { child, options } = await fixture();

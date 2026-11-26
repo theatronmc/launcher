@@ -1,6 +1,9 @@
 /*
- * Runs the slow tests that `bun test` never picks up: the real Paper and relay processes.
- * Files are `test/*.integration.ts` and `test/*.system.ts`; build the relay first for the latter.
+ * Runs the tests that need more than the default suite's environment: a JDK (`LAUNCHER_TEST_JAVA_HOME`
+ * or `JAVA_HOME`), a LAN address, a built relay (`cargo build` in the relay repository, or `RELAY_BIN`)
+ * and the real Paper suite (`LAUNCHER_REAL_PAPER=true` plus a plugin built in the core checkout).
+ * Files are `test/*.integration.ts` and `test/*.system.ts`. A missing prerequisite fails the run
+ * with a message naming it; nothing here skips.
  */
 import { resolve } from "node:path";
 

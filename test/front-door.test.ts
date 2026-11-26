@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { connect, createServer, type Socket } from "node:net";
-import { networkInterfaces } from "node:os";
 import { duplexPair } from "node:stream";
 import {
   openFrontDoor,
   type FrontDoor,
 } from "launcher/main/sharing/front-door.ts";
-import { lanIPv4 } from "launcher/main/platform/lan-address.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { echoed, freePort } from "launcher-test/fixtures/net.ts";
 import { rejection } from "launcher-test/fixtures/rejection.ts";
@@ -47,24 +45,6 @@ describe("front door", () => {
       port,
     });
   });
-
-  const lan = lanIPv4(networkInterfaces());
-  test.skipIf(!lan)(
-    "hands a LAN player to Paper with their own IPv4 address",
-    async () => {
-      const paper = await fakePaper();
-      cleanup.push(() => {
-        paper.close();
-      });
-      const { port } = await door(paper.port);
-      const address = lan ?? "";
-      const client = connect(port, address);
-      cleanup.push(() => client.destroy());
-
-      expect(await echoed(client, "handshake")).toBe("handshake");
-      expect(paper.connections[0].source.address).toBe(address);
-    },
-  );
 
   test("hands a relayed player to Paper with the friend's IPv4 address", async () => {
     const paper = await fakePaper();

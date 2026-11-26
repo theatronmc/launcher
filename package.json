@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "bun test --timeout 60000 src test/*.test.ts",
+    "test": "bun scripts/test.ts",
     "test:integration": "bun scripts/test-integration.ts",
     "test:conformance": "bun test --timeout 60000 ./test/online-sharing.conformance.ts",
     "package:mac": "bun scripts/build.ts --release && electron-builder --mac dmg --universal --publish never",
