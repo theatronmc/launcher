@@ -50,7 +50,7 @@ Known gaps, covered by the relay's own test suite rather than here: Bedrock is c
 
 ## Running it
 
-Requirements: Docker, the relay (a binary or an image), and a core checkout with its dependencies installed. Without one of them the suite is skipped.
+Requirements: Docker, the relay (a binary or an image), and a core checkout with its dependencies installed. Without one of them the suite fails and names what is missing; it is never skipped.
 
 ```sh
 # relay, in its checkout: the binary, the image, or both

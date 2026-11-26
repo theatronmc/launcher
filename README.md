@@ -33,8 +33,8 @@ bun install
 bun run dev          # build, start Electron, rebuild and restart on changes
 bun run gate         # format:check, typecheck, lint, test, build; stops at the first failure
 bun run test         # unit tests next to the code, plus test/*.test.ts
-bun run test:integration   # slow, opt-in tests against real Java, Paper and relay processes
-bun run test:conformance   # Online Sharing across two engines and two relays (docs/online-sharing-conformance.md)
+bun run test:integration   # slow, opt-in tests against real Java, Paper and relay processes; needs the relay built (cargo build in ../relay, or RELAY_BIN)
+bun run test:conformance   # Online Sharing across two engines and two relays; needs the relay built too, plus Docker and a core checkout (docs/online-sharing-conformance.md)
 ```
 
 The launcher has no instance compiled in. The API origin, the panel origin and the Online Sharing relay all come from the instance's discovery document (`/.well-known/theatron-instance`), read when an instance is added and again each time it becomes active. The build only names the address offered on first run:
@@ -97,7 +97,7 @@ docs/                instances, release and Online Sharing conformance documenta
 - Imports use the `launcher/*` alias for `src/*` (and `launcher-test/*` for `test/*`). Relative imports are an ESLint error in `src/`, `test/` and `scripts/`.
 - No `index.ts` barrel files. Import the file that defines the thing.
 - One React component per file. File and folder names are kebab-case.
-- Unit tests sit next to the code as `*.test.ts`. Tests in `test/` may import `src/`; `src/` never imports `test/`, so tests that need `test/fixtures/` (real sockets, a fake Paper or relay) live in `test/`. `test/*.integration.ts` and `test/*.system.ts` are the slow suites `bun run test:integration` runs; they skip themselves unless their requirements are present (a JDK in `JAVA_HOME` or `LAUNCHER_TEST_JAVA_HOME`, a built relay in `RELAY_BIN`).
+- Unit tests sit next to the code as `*.test.ts`. Tests in `test/` may import `src/`; `src/` never imports `test/`, so tests that need `test/fixtures/` (real sockets, a fake Paper or relay) live in `test/`. `test/*.integration.ts` and `test/*.system.ts` are the slow suites `bun run test:integration` runs; the Java suites skip themselves without a JDK in `JAVA_HOME` or `LAUNCHER_TEST_JAVA_HOME`, while the Online Sharing system suite fails without a built relay (`cargo build` in the relay repository, or `RELAY_BIN`).
 - `eslint-plugin-boundaries` enforces the dependency direction:
   - `shared` imports only `shared`; `preload` imports only `preload` and `shared`.
   - Main domains form an acyclic graph. Every domain imports itself, `main/platform` and `shared`; beyond that only `account` may import `instance`, and `local-servers` may import `instance`, `paper` and `sharing`. `main/app` may import every main domain. No other domain imports another: a collaborator that would need one is injected from `main/app` (the consumer declares the port type). The graph is `MAIN_DOMAIN_EDGES` in `eslint.config.js`. Main never imports `renderer` or `preload`.
