@@ -2,15 +2,17 @@
  * The launcher half of the clean-runtime rehearsal: a real Paper, a real plugin and a running
  * engine, driven through `LocalServers` and `LauncherClient` by `fixtures/full-local-driver.ts`.
  *
- * The engine half is not in this repository. Prepare an engine with a plugin release registered,
- * two admins of one workspace and a `fixture.json` (see `Fixture` in the driver) in a folder, then
+ * The engine half is the core repository's `bun run rehearsal:launcher`: it starts an engine on
+ * loopback with persistent instance trust, a locally built `local-unverified` plugin release and two
+ * admins of one workspace, and writes `fixture.json` (see `Fixture` in the driver) into a folder.
+ * With `--run-launcher <this checkout>` it runs this half itself; otherwise it prints the folder, and
  *
  *   bun run build
- *   LAUNCHER_FULL_FIXTURE_ROOT=<folder> bun test/full-local-server-rehearsal.ts
+ *   LAUNCHER_FULL_FIXTURE_ROOT=<folder> bun run test:rehearsal
  *
- * `NODE_EXTRA_CA_CERTS` and `JAVA_TOOL_OPTIONS` carry the engine's self-signed certificate to the
- * driver and to Java. `LAUNCHER_FIXTURE_LOST_ENROLLMENT_REPLY=true` drops the first enrollment reply
- * to check the retry. Takes up to 20 minutes and downloads Java and Paper; never part of the gates.
+ * `LAUNCHER_FIXTURE_LOST_ENROLLMENT_REPLY=true` drops the first enrollment reply to check the retry.
+ * Takes up to 20 minutes and downloads Java, Paper and the plugin's providers; never part of the
+ * gates.
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";

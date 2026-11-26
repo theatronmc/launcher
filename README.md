@@ -35,6 +35,7 @@ bun run gate         # format:check, typecheck, lint, test, build; stops at the 
 bun run test         # unit tests next to the code, plus test/*.test.ts; reports no skips, and runs only the current platform's `*.posix.test.ts` or `*.win32.test.ts` files
 bun run test:integration   # tests that need a JDK 21+ (LAUNCHER_TEST_JAVA_HOME or JAVA_HOME), a LAN address, the relay binary (built with cargo build in ../relay when missing, or RELAY_BIN) and a plugin jar built in the core checkout; lists whatever is missing and exits 1
 bun run test:conformance   # Online Sharing across two engines and two relays; needs the relay built too, plus Docker and a core checkout (docs/online-sharing-conformance.md)
+bun run test:rehearsal     # a real Paper and plugin against the core's `bun run rehearsal:launcher` engine (LAUNCHER_FULL_FIXTURE_ROOT)
 ```
 
 The launcher has no instance compiled in. The API origin, the panel origin and the Online Sharing relay all come from the instance's discovery document (`/.well-known/theatron-instance`), read when an instance is added and again each time it becomes active. The build only names the address offered on first run:

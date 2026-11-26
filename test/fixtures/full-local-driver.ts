@@ -271,10 +271,12 @@ try {
     true,
     "Logout leaves owned Paper running",
   );
-  assert.equal(
-    (await invoke({ kind: "consoleState", runtimeId: requestId })).ok,
-    false,
-  );
+  const signedOut = await invoke({
+    kind: "consoleState",
+    runtimeId: requestId,
+  });
+  assert.equal(signedOut.ok, true, "Signed out, the console stays local");
+  assert.equal(signedOut.state.localConsole?.running, true);
   assert.equal((await signIn(fixture.otherAdminEmail)).ok, true);
   const nextAdmin = await invoke({
     kind: "consoleState",
