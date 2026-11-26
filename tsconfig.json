@@ -18,6 +18,7 @@
     "paths": {
       "launcher/*": ["./src/*"],
       "launcher-test/*": ["./test/*"],
+      "launcher-scripts/*": ["./scripts/*"],
       "launcher-package": ["./package.json"]
     }
   },

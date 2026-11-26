@@ -59,23 +59,42 @@ sleep 30
     expect(output()).toBe("got:say hi\ngot:stop\n");
   });
 
+  // Run under Node, the launcher's runtime: Bun's extra-stdio socket drops the pid in about a third
+  // of launches, so a Bun-side launch would be flaky and prove nothing about production.
   test("tells Java's own pid, not the relay's", async () => {
-    // Bun's extra-stdio socket sometimes drops the pid when the relay closes it at once; Node,
-    // which runs the launcher, never does. Relaunch until the pid arrives.
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const launched = launchJava({ java, args: [], directory });
-      const { closed } = run(launched);
-      const pid = await launched.javaPid;
-      launched.process.stdin.write("stop\n");
-      await closed;
-      if (pid === null) continue;
-      expect(pid).toBe(
-        Number(await readFile(join(directory, "pid.txt"), "utf8")),
-      );
-      expect(pid).not.toBe(launched.process.pid);
-      return;
+    const harness = join(directory, "harness.mjs");
+    const built = await Bun.build({
+      entrypoints: [
+        new URL(
+          "../../../test/fixtures/java-launch-harness.ts",
+          import.meta.url,
+        ).pathname,
+      ],
+      target: "node",
+      outdir: directory,
+      naming: "harness.mjs",
+    });
+    expect(built.success).toBe(true);
+    const node = Bun.spawn(["node", harness, java, directory], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    let stdout: string;
+    try {
+      stdout = await new Response(node.stdout).text();
+      expect(await node.exited).toBe(0);
+    } finally {
+      node.kill();
     }
-    throw new Error("The relay never reported Java's pid");
+    const reported = JSON.parse(stdout) as {
+      javaPid: number | null;
+      relayPid: number;
+    };
+    expect(reported.javaPid).toBe(
+      Number(await readFile(join(directory, "pid.txt"), "utf8")),
+    );
+    expect(reported.javaPid).not.toBe(reported.relayPid);
   });
 
   test("refuses a Java that cannot be executed", () => {

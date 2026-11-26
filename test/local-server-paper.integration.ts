@@ -6,8 +6,8 @@
  * No local-development setting, preloaded providers, system Java or existing world is used.
  *
  * Part of `bun run test:integration`: it downloads Java and Paper and takes minutes, and fails
- * without `LAUNCHER_REAL_PAPER=true` and a plugin target built in the core checkout
- * (`THEATRON_CORE_DIR`, default `../theatron`: `./gradlew -Ptarget=paper-1.21.4 ...`).
+ * without a plugin target built in the core checkout (`THEATRON_CORE_DIR`, default `../theatron`:
+ * `./gradlew -Ptarget=paper-1.21.4 ...`).
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
@@ -55,10 +55,6 @@ const never = (message: string) => () => Promise.reject(new Error(message));
 
 describe("a clean local server on real Paper", () => {
   beforeAll(() => {
-    if (process.env.LAUNCHER_REAL_PAPER !== "true")
-      throw new Error(
-        "The real Paper suite needs LAUNCHER_REAL_PAPER=true; it downloads Java and Paper and takes minutes.",
-      );
     if (!existsSync(kernelFile))
       throw new Error(
         `The real Paper suite needs a built plugin at ${kernelFile}: build the ${LANE} target in the core checkout (THEATRON_CORE_DIR, default ../theatron).`,
