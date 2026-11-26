@@ -6,7 +6,8 @@
  * sharing code; switching instances goes through `LauncherHost` and real account clients. Paper,
  * Geyser and the players are fakes. A stands in for a hosted instance, B for a self-hosted one.
  *
- * Needs the relay, the core checkout's dependencies and Docker; without them the suite is skipped.
+ * Needs the relay, the core checkout's dependencies and Docker; without them the suite fails and
+ * names what is missing.
  * `bun run test:conformance`; see docs/online-sharing-conformance.md.
  */
 import {
@@ -42,7 +43,7 @@ import { RelayLink } from "launcher/main/sharing/relay-link.ts";
 import {
   claimsOf,
   CORE_DIR,
-  coreEngineAvailable,
+  coreEngineMissing,
   resign,
   postgresContainer,
   startCoreEngine,
@@ -109,7 +110,16 @@ interface Instance {
   bedrockServer: string;
 }
 
-const enabled = relayAvailable(RELAY_IMAGE) && coreEngineAvailable();
+function missingPrerequisites(): string[] {
+  const missing = coreEngineMissing();
+  if (!relayAvailable(RELAY_IMAGE))
+    missing.unshift(
+      RELAY_IMAGE
+        ? `the relay image ${RELAY_IMAGE} (docker build it in the relay repository)`
+        : `the relay binary at ${RELAY_BIN} (run cargo build in the relay repository, or set RELAY_BIN or RELAY_IMAGE)`,
+    );
+  return missing;
+}
 const instances: Partial<Record<"a" | "b", Instance>> = {};
 /** Both instances; only called once `beforeAll` has started them. */
 function both(): { a: Instance; b: Instance } {
@@ -272,8 +282,13 @@ const addressOf = (link: RelayLink) => {
   return link.state.address;
 };
 
-describe.skipIf(!enabled)("Online Sharing across two instances", () => {
+describe("Online Sharing across two instances", () => {
   beforeAll(async () => {
+    const missing = missingPrerequisites();
+    if (missing.length > 0)
+      throw new Error(
+        `Online Sharing conformance needs: ${missing.join("; ")}.`,
+      );
     console.log(`Run: ${RUN_ID}\nRelay: ${relayArtifact()}`);
     database = await postgresContainer();
     const container = database;
@@ -772,8 +787,3 @@ describe.skipIf(!enabled)("Online Sharing across two instances", () => {
     });
   });
 });
-
-if (!enabled)
-  console.log(
-    `Online Sharing conformance skipped: needs ${RELAY_IMAGE ? `the image ${RELAY_IMAGE}` : RELAY_BIN}, a core checkout with dependencies at ${CORE_DIR}, and Docker.`,
-  );

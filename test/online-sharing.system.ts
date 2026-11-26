@@ -2,9 +2,9 @@
  * The real relay binary, the launcher's relay link and front door, a fake Paper and fake Minecraft
  * clients; the contract fixture's test key stands in for the engine.
  * Build the relay in the `relay` repository first (`RELAY_BIN` points at another binary), then run
- * `bun run test:integration`. Without a binary the suite is skipped.
+ * `bun run test:integration`. Without a binary the suite fails.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createSign } from "node:crypto";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
@@ -103,7 +103,14 @@ async function geyser() {
   return fake.port;
 }
 
-describe.skipIf(!existsSync(RELAY_BIN))("Online Sharing, end to end", () => {
+describe("Online Sharing, end to end", () => {
+  beforeAll(() => {
+    if (!existsSync(RELAY_BIN))
+      throw new Error(
+        `Online Sharing needs the relay binary at ${RELAY_BIN}: run cargo build in the relay repository, or set RELAY_BIN to another binary.`,
+      );
+  });
+
   test("a Bedrock friend reaches Geyser through the Bedrock Relay Port", async () => {
     const { ports } = await relay();
     const { paper, link } = await host(

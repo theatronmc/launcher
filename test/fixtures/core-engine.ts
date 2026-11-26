@@ -14,13 +14,18 @@ export const CORE_DIR = resolve(
 );
 const ENGINE_DIR = join(CORE_DIR, "apps/engine");
 
-/** Whether engines can be started: a core checkout with its dependencies installed, and Docker. */
-export function coreEngineAvailable(): boolean {
-  return (
-    existsSync(join(ENGINE_DIR, "src/entrypoints/api/main.ts")) &&
-    existsSync(join(CORE_DIR, "node_modules")) &&
-    spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0
-  );
+/** What stops engines from starting: a core checkout with its dependencies installed, and Docker. */
+export function coreEngineMissing(): string[] {
+  const missing: string[] = [];
+  if (!existsSync(join(ENGINE_DIR, "src/entrypoints/api/main.ts")))
+    missing.push(`a core checkout at ${CORE_DIR} (set THEATRON_CORE_DIR)`);
+  else if (!existsSync(join(CORE_DIR, "node_modules")))
+    missing.push(
+      `the core checkout's dependencies (run bun install --frozen-lockfile in ${CORE_DIR})`,
+    );
+  if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0)
+    missing.push("a running Docker daemon");
+  return missing;
 }
 
 function docker(...args: string[]): string {
