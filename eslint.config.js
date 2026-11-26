@@ -26,7 +26,7 @@ const MAIN_ELEMENTS = ["main-app", "main-domain", "main-platform"];
 const RELATIVE_IMPORT = {
   regex: "^\\.\\.?(/|$)",
   message:
-    "Use the launcher/ (src) or launcher-test/ (test) alias instead of a relative import.",
+    "Use the launcher/ (src), launcher-test/ (test) or launcher-scripts/ (scripts) alias instead of a relative import.",
 };
 
 const element = (type, pattern, capture) => ({

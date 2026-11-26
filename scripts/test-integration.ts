@@ -21,27 +21,33 @@ const PLUGIN_LANE = "paper-1.21.4";
 
 function jdkProblem(): string | null {
   const home = process.env.LAUNCHER_TEST_JAVA_HOME ?? process.env.JAVA_HOME;
-  if (!home)
-    return `a JDK ${String(REQUIRED_JAVA)} or newer: set LAUNCHER_TEST_JAVA_HOME or JAVA_HOME`;
-  const java = join(
-    home,
-    "bin",
-    process.platform === "win32" ? "java.exe" : "java",
+  const need = `a JDK ${String(REQUIRED_JAVA)} or newer`;
+  if (!home) return `${need}: set LAUNCHER_TEST_JAVA_HOME or JAVA_HOME`;
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const tool = (name: string) => join(home, "bin", name + exe);
+  const absent = ["java", "javac", "jar"].filter(
+    (name) => !existsSync(tool(name)),
   );
-  const result = spawnSync(java, ["-version"], { encoding: "utf8" });
-  const major = /version "(\d+)/.exec(result.stderr)?.[1];
-  if (result.error || !major)
-    return `a working JDK: ${java} did not report a version`;
-  return Number(major) >= REQUIRED_JAVA
+  if (absent.length > 0)
+    return `${need}: ${home}/bin has no ${absent.join(", ")} (a JRE is not enough)`;
+  const result = spawnSync(tool("java"), ["-version"], { encoding: "utf8" });
+  const text = `${result.stderr}${result.stdout}`;
+  const [first, second] = (/version "(\d+)(?:\.(\d+))?/.exec(text) ?? []).slice(
+    1,
+  );
+  if (result.error || !first)
+    return `${need}: ${tool("java")} did not report a version`;
+  const major = first === "1" ? Number(second) : Number(first);
+  return major >= REQUIRED_JAVA
     ? null
-    : `a JDK ${String(REQUIRED_JAVA)} or newer: ${home} is Java ${major}`;
+    : `${need}: Java ${String(major)} found in ${home}`;
 }
 
 function relayProblem(): string | null {
   if (existsSync(RELAY_BIN)) return null;
   const relayDir = resolve(root, "..", "relay");
   const cargo = spawnSync("cargo", ["--version"], { stdio: "ignore" });
-  if (cargo.status === 0 && existsSync(relayDir)) {
+  if (!process.env.RELAY_BIN && cargo.status === 0 && existsSync(relayDir)) {
     console.log(`Relay binary missing: running cargo build in ${relayDir}`);
     const build = spawnSync("cargo", ["build"], {
       cwd: relayDir,
@@ -49,7 +55,9 @@ function relayProblem(): string | null {
     });
     if (build.status === 0 && existsSync(RELAY_BIN)) return null;
   }
-  return `the relay binary at ${RELAY_BIN}: run cargo build in the relay repository, or set RELAY_BIN`;
+  return process.env.RELAY_BIN
+    ? `the relay binary at RELAY_BIN (${RELAY_BIN}) does not exist`
+    : `the relay binary at ${RELAY_BIN}: run cargo build in the relay repository, or set RELAY_BIN`;
 }
 
 function pluginProblem(): string | null {

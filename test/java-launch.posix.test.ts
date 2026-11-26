@@ -1,3 +1,4 @@
+import type { Subprocess } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import {
 } from "launcher/main/paper/java-launch.ts";
 
 let directory: string;
+let node: Subprocess<"ignore", "pipe", "inherit"> | undefined;
 let java: string;
 
 function run({ process: child }: LaunchedJava) {
@@ -39,6 +41,7 @@ sleep 30
     await chmod(java, 0o755);
   });
   afterAll(async () => {
+    node?.kill();
     await rm(directory, { recursive: true, force: true });
   });
 
@@ -64,29 +67,19 @@ sleep 30
   test("tells Java's own pid, not the relay's", async () => {
     const harness = join(directory, "harness.mjs");
     const built = await Bun.build({
-      entrypoints: [
-        new URL(
-          "../../../test/fixtures/java-launch-harness.ts",
-          import.meta.url,
-        ).pathname,
-      ],
+      entrypoints: [join(import.meta.dir, "fixtures/java-launch-harness.ts")],
       target: "node",
       outdir: directory,
       naming: "harness.mjs",
     });
     expect(built.success).toBe(true);
-    const node = Bun.spawn(["node", harness, java, directory], {
+    node = Bun.spawn(["node", harness, java, directory], {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "inherit",
     });
-    let stdout: string;
-    try {
-      stdout = await new Response(node.stdout).text();
-      expect(await node.exited).toBe(0);
-    } finally {
-      node.kill();
-    }
+    const stdout = await new Response(node.stdout).text();
+    expect(await node.exited).toBe(0);
     const reported = JSON.parse(stdout) as {
       javaPid: number | null;
       relayPid: number;

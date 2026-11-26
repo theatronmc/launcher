@@ -94,7 +94,7 @@ docs/                instances, release and Online Sharing conformance documenta
 
 ## Conventions
 
-- Imports use the `launcher/*` alias for `src/*` (and `launcher-test/*` for `test/*`). Relative imports are an ESLint error in `src/`, `test/` and `scripts/`.
+- Imports use the `launcher/*` alias for `src/*` (`launcher-test/*` for `test/*` and `launcher-scripts/*` for `scripts/*`). Relative imports are an ESLint error in `src/`, `test/` and `scripts/`.
 - No `index.ts` barrel files. Import the file that defines the thing.
 - One React component per file. File and folder names are kebab-case.
 - Unit tests sit next to the code as `*.test.ts`. Tests in `test/` may import `src/`; `src/` never imports `test/`, so tests that need `test/fixtures/` (real sockets, a fake Paper or relay) live in `test/`. `test/*.integration.ts` and `test/*.system.ts` are the suites that need a JDK, a LAN address, a built relay or the real Paper plugin; `bun run test:integration` checks those first, lists what is missing and exits non-zero, and `test/*.integration.ts` files also fail with a message of their own when run directly. Nothing is skipped: the default suite never contains such a test. Platform-specific tests are separate files, `*.posix.*` (macOS and Linux) and `*.win32.*` (Windows), and both runners register only the current platform's. CI runs `bun run gate` (the default suite) on `macos-latest` and `windows-latest`, so macOS runs the POSIX files and Windows the Windows ones (none yet). `test:integration` and `test:conformance` are run by hand; no CI runner covers them yet. The Java-launch test runs its code under `node`, the runtime the launcher uses, which must be on the `PATH`.
