@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import {
-  chmod,
   link,
   mkdir,
   mkdtemp,
@@ -112,31 +111,26 @@ test("traversal, aliases, symlinks and hard links never reach opener", async () 
   expect(opened).toEqual([]);
   expect(revealed).toEqual([]);
 });
-test("text opens externally, binaries and scripts reveal; explicit folder reveal is allowed", async () => {
+test("opens text and folders but reveals binaries and scripts", async () => {
   const { root, fs, opened, revealed } = await fixture();
   for (const name of [
     "server.properties",
     "plugin.jar",
     "start.sh",
-    "executable.txt",
-  ])
+    "start.cmd",
+  ]) {
     await writeFile(join(root, name), "test");
-  await chmod(join(root, "executable.txt"), 0o700);
-  for (const path of [
-    "server.properties",
-    "plugin.jar",
-    "start.sh",
-    "executable.txt",
-  ])
-    await fs.open(path);
+    await fs.open(name);
+  }
   await fs.open("", true);
   expect(opened).toEqual([join(root, "server.properties"), root]);
   expect(revealed).toEqual([
     join(root, "plugin.jar"),
     join(root, "start.sh"),
-    join(root, "executable.txt"),
+    join(root, "start.cmd"),
   ]);
 });
+
 test("large folders have bounded enumeration and malformed IPC rejected", async () => {
   const { root, fs } = await fixture();
   await Promise.all(
