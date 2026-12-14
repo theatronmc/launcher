@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "name": "Example Workspace",
+      "slug": "example-workspace",
+      "role": "OWNER",
+      "active": true,
+      "createdAt": "2026-10-01T09:00:00.000Z"
+    },
+    {
+      "id": "0d1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "name": "Directory Listing Only",
+      "slug": "directory-listing-only",
+      "role": null,
+      "active": true,
+      "createdAt": "2026-10-02T09:00:00.000Z"
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}

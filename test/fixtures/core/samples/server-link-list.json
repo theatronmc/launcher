@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "serverId": "3f2b8a4e-9c1d-4e7a-8b6f-2d5c9e1a7b30",
+      "serverName": "Survival",
+      "status": "online",
+      "liveConnectionToken": "example-connection",
+      "lastSeenAt": "2026-11-18T08:00:00.000Z",
+      "pluginVersion": "0.4.3",
+      "pluginTarget": "paper-1.21.4",
+      "minecraftVersion": "1.21.4",
+      "onlinePlayers": 3,
+      "tps": 19.98,
+      "supportsProtectedRuntime": true,
+      "supportsMapViewport": true,
+      "moduleHealth": {
+        "desired": 2,
+        "loaded": ["core", "bedrock"],
+        "failed": {},
+        "quarantined": {},
+        "providers": [{ "capability": "worldguard.api.v7", "state": "certified", "probedAt": "2026-11-18T08:00:00.000Z", "recommendedPlugin": "WorldGuard", "recommendedVersion": "7.0.9" }],
+        "bedrock": { "state": "active", "geyserEnabled": true, "floodgateEnabled": true, "listeningPort": 19132 }
+      },
+      "bedrock": { "state": "ready", "set": { "setId": "set-1", "seq": 1, "geyserJavaVersion": "1.21.4", "bedrockVersions": ["1.21.50"] } }
+    },
+    {
+      "serverId": "b7e4c2a9-5f13-4d8e-a6c0-91f2e3d4c5b6",
+      "serverName": "Creative",
+      "status": "never-connected",
+      "liveConnectionToken": null,
+      "lastSeenAt": null,
+      "pluginVersion": null,
+      "pluginTarget": null,
+      "minecraftVersion": null,
+      "onlinePlayers": null,
+      "tps": null,
+      "supportsProtectedRuntime": false,
+      "supportsMapViewport": false,
+      "moduleHealth": null,
+      "bedrock": { "state": "unavailable", "reason": "No certified provider set for this version.", "cause": "version-unknown" }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "token": "example.token.value",
+  "address": "9t4wpzaxqt.play.example.org",
+  "expiresAt": "2026-11-18T09:00:00.000Z",
+  "bedrockPort": 20001
+}
