@@ -10,7 +10,7 @@ import {
   type FrontDoor,
 } from "launcher/main/sharing/front-door.ts";
 import { SharingRefused } from "launcher/shared/sharing-refused.ts";
-import { RelayLink } from "launcher/main/sharing/relay-link.ts";
+import { RelayLink, retryDelayMs } from "launcher/main/sharing/relay-link.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { fakeRelay } from "launcher-test/fixtures/fake-relay.ts";
 import { closed, echoed, freePort } from "launcher-test/fixtures/net.ts";
@@ -73,6 +73,7 @@ async function setup(grant?: Grant, geyserPort?: number) {
     paperPort: paper.port,
   });
   let issued = 0;
+  const attempts: number[] = [];
   const link = new RelayLink({
     endpoint: relay.endpoint,
     token: () =>
@@ -90,7 +91,10 @@ async function setup(grant?: Grant, geyserPort?: number) {
       }),
     frontDoor: () => door,
     geyserPort: () => geyserPort,
-    retry: { firstMs: 20, maxMs: 100 },
+    retryDelayMs(attempt) {
+      attempts.push(attempt);
+      return retryDelayMs(attempt, 20, 100);
+    },
   });
   cleanup.push(() => {
     link.stop();
@@ -98,7 +102,7 @@ async function setup(grant?: Grant, geyserPort?: number) {
     paper.close();
     relay.close();
   });
-  return { relay, paper, door, port, link };
+  return { relay, paper, door, port, link, attempts };
 }
 
 async function active(
@@ -394,7 +398,7 @@ describe("relay link", () => {
 
   test("reconnects start from a one-second backoff again after renewals kept failing", async () => {
     let issued = 0;
-    const { relay, link } = await setup(() => {
+    const { relay, link, attempts } = await setup(() => {
       if (++issued > 1 && issued < 5) throw new Error("Theatron unreachable");
       return {
         token: jwt(1, `token-${String(issued)}`),
@@ -410,11 +414,12 @@ describe("relay link", () => {
       expiresAt: new Date().toISOString(),
     });
     await relay.until(() => issued >= 4, 10_000);
-    const lost = Date.now();
+    expect(attempts).toEqual([0, 1, 2]);
 
     relay.send({ kind: "closed", reason: "expired" });
 
     await relay.until(() => relay.hellos.length === 2);
-    expect(Date.now() - lost).toBeLessThan(45);
+    expect(attempts).toEqual([0, 1, 2, 0]);
+    expect(retryDelayMs(0)).toBe(1000);
   });
 });
