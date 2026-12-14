@@ -14,7 +14,7 @@ import { WorkerError } from "launcher/main/paper/worker-errors.ts";
  */
 const CONSOLE_RELAY = [
   "exec 4<&0",
-  `{ cat <&4; printf 'stop\\n'; } 2>/dev/null 3>&- | "$@" 3>&- 4<&- &`,
+  `{ exec 2>/dev/null 3>&-; cat <&4; printf 'stop\\n'; } | "$@" 3>&- 4<&- &`,
   `echo "$!" >&3`,
   "exec 0</dev/null 1>/dev/null 2>/dev/null 3>&- 4<&-",
   "wait $!",

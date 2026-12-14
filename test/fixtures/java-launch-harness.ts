@@ -3,9 +3,10 @@ import { launchJava } from "launcher/main/paper/java-launch.ts";
 
 const [java = "", directory = ""] = process.argv.slice(2);
 const launched = launchJava({ java, args: [], directory });
-launched.process.stdin.write("stop\n");
+const closed = new Promise((resolve) => launched.process.once("close", resolve));
 launched.process.stdout.resume();
 launched.process.stderr.resume();
 const javaPid = await launched.javaPid;
-await new Promise((resolve) => launched.process.once("close", resolve));
+launched.process.stdin.write("stop\n");
+await closed;
 console.log(JSON.stringify({ javaPid, relayPid: launched.process.pid }));
