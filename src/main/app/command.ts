@@ -142,12 +142,19 @@ export function parseCommand(input: unknown): LauncherCommand {
     const input = v.input as Record<string, unknown>;
     if (
       Object.keys(input).every((key) =>
-        ["requestId", "name", "ramMb", "targetId", "eulaAccepted"].includes(
-          key,
-        ),
+        [
+          "requestId",
+          "serverId",
+          "name",
+          "ramMb",
+          "targetId",
+          "eulaAccepted",
+        ].includes(key),
       ) &&
       typeof input.requestId === "string" &&
       UUID.test(input.requestId) &&
+      (input.serverId === undefined ||
+        (typeof input.serverId === "string" && UUID.test(input.serverId))) &&
       typeof input.targetId === "string" &&
       UUID.test(input.targetId) &&
       typeof input.name === "string" &&
@@ -165,6 +172,7 @@ export function parseCommand(input: unknown): LauncherCommand {
         kind: "createLocal",
         input: {
           requestId: input.requestId,
+          ...(input.serverId ? { serverId: input.serverId } : {}),
           name: input.name.trim(),
           ramMb: input.ramMb,
           targetId: input.targetId,

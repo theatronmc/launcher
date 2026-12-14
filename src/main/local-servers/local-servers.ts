@@ -619,6 +619,8 @@ export class LocalServers {
       const j = existing.journal;
       if (
         j.tenantId !== tenantId ||
+        !this.onActive(j) ||
+        j.requestedServerId !== input.serverId ||
         j.name !== input.name ||
         j.ramMb !== input.ramMb ||
         j.target.targetId !== input.targetId
@@ -634,6 +636,14 @@ export class LocalServers {
     const instance = this.active;
     if (!instance) throw new AuthoredError("Main.errors.noInstance");
     this.assertOffered(instance, target);
+    if (
+      input.serverId &&
+      Array.from(this.runtimes.values()).some(
+        ({ journal }) =>
+          this.onActive(journal) && journal.serverId === input.serverId,
+      )
+    )
+      throw new AuthoredError("Main.errors.serverUnavailable");
     await this.preflight(input.ramMb, input.requestId);
     const journal: Journal = {
       v: 2,
@@ -641,7 +651,8 @@ export class LocalServers {
       instance: journalInstance(instance),
       bound: "admitted",
       tenantId,
-      serverId: null,
+      requestedServerId: input.serverId,
+      serverId: input.serverId ?? null,
       name: input.name,
       ramMb: input.ramMb,
       target,

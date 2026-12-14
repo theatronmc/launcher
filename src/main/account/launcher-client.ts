@@ -11,6 +11,7 @@ import type {
   LocalDirectoryView,
   LocalServerSettings,
 } from "launcher/shared/local-servers.ts";
+import { canReuse } from "launcher/shared/reusable-server.ts";
 import { isTenantAdmin } from "launcher/shared/tenant-role.ts";
 import { serverUrl } from "launcher/main/instance/origins.ts";
 import type { RuntimeCloud } from "launcher/main/instance/runtime-cloud.ts";
@@ -521,6 +522,14 @@ export class LauncherClient {
         (candidate) => candidate.targetId === command.input.targetId,
       );
       if (!target) throw new ApiError(404);
+      if (command.input.serverId) {
+        await this.session.loadFleet(tenantId);
+        const server = this.state.servers.find(
+          (row) => row.id === command.input.serverId,
+        );
+        if (!server || !canReuse(server) || server.name !== command.input.name)
+          throw new AuthoredError("Main.errors.serverUnavailable");
+      }
       await this.local.create(tenantId, command.input, target);
     }
   }

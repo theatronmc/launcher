@@ -2,6 +2,7 @@
   "name": "@theatronmc/launcher",
   "version": "0.2.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Theatron desktop launcher",
   "main": "dist/main/main.cjs",
   "type": "module",
@@ -20,7 +21,7 @@
     "test:rehearsal": "bun test/full-local-server-rehearsal.ts",
     "package:mac": "bun scripts/build.ts --release && electron-builder --mac dmg --universal --publish never",
     "package:win": "bun scripts/build.ts --release && electron-builder --win nsis --x64 --publish never",
-    "sync:core": "bun scripts/sync-core-contract.ts",
+    "check:contract": "bun scripts/check-contract.ts",
     "gate": "bun scripts/gate.ts"
   },
   "dependencies": {

@@ -25,6 +25,15 @@ const ID_A = "3d9c4e85-6f7a-4b8c-9d0e-3f4a5b6c7d8e";
 const ID_B = "4e0d5f96-7a8b-4c9d-8e1f-4a5b6c7d8e9f";
 const TENANT = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
+const spare = {
+  id: crypto.randomUUID(),
+  name: "Nuovo",
+  active: true,
+  minecraftVersion: null,
+  bedrockSupport: false,
+  updatedAt: "2026-10-01T09:00:00.000Z",
+};
+const used = { ...spare, id: crypto.randomUUID(), minecraftVersion: "1.21.10" };
 let directory: string;
 let a: FakeInstance;
 let b: FakeInstance;
@@ -45,6 +54,7 @@ beforeEach(async () => {
   });
   a = fakeInstance({
     tag: "a",
+    servers: [spare, used],
     instanceId: ID_A,
     pluginTargets: [
       { minecraftVersion: "1.21.10", pluginVersion: "0.4.3" },
@@ -259,6 +269,43 @@ describe("creating a server from the instance's verified releases", () => {
     );
     expect(mirrorHits).toEqual([]);
     expect(await serverFolders()).toEqual([]);
+  });
+
+  test("reuses a server only in the active workspace, including on request replay", async () => {
+    const release = build("1.21.10", "0.4.3");
+    a.serves([release]);
+    await seed();
+    const launcher = await host();
+    expectOk(await launcher.invoke({ kind: "state" }));
+    const command = create(release);
+    const reuse = (serverId: string) => ({
+      ...command,
+      input: { ...command.input, serverId },
+    });
+    expect(() => parseCommand(reuse("invalid"))).toThrow();
+    expect((await launcher.invoke(reuse(used.id))).ok).toBe(false);
+    expect((await launcher.invoke(reuse(crypto.randomUUID()))).ok).toBe(false);
+    expect(await serverFolders()).toHaveLength(0);
+    expectOk(await launcher.invoke(reuse(spare.id)));
+    while (local.views(null).some((row) => row.busy)) await Bun.sleep(5);
+    expect(local.views(null)[0].serverId).toBe(spare.id);
+    expect((await launcher.invoke(command)).ok).toBe(false);
+    const second = create(release);
+    expect(
+      (
+        await launcher.invoke({
+          ...second,
+          input: { ...second.input, serverId: spare.id },
+        })
+      ).ok,
+    ).toBe(false);
+    expect(await serverFolders()).toHaveLength(1);
+    expect(
+      a.requests.filter(
+        (row) => row.method === "POST" && row.path === "/api/tenants/servers",
+      ),
+    ).toEqual([]);
+    expect(b.credentials()).toEqual([]);
   });
 
   test("accepts a development build on a loopback instance and asks only that instance", async () => {

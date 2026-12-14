@@ -15,11 +15,13 @@ import type { InvokeLocked } from "launcher/renderer/types/launcher.ts";
 
 export function LocalCreateDialog({
   options,
+  existing,
   commandBusy,
   close,
   invokeLocked,
 }: {
   options: LocalOptions;
+  existing: { id: string; name: string }[];
   commandBusy: boolean;
   close: () => void;
   invokeLocked: InvokeLocked;
@@ -27,6 +29,8 @@ export function LocalCreateDialog({
   const { t, rich } = useLauncherIntl();
   // One id per dialog, so a retried submit cannot create a second server.
   const [requestId] = useState(() => crypto.randomUUID());
+  const [choice, choose] = useState("new");
+  const server = existing.find((row) => row.id === choice);
   const [name, setName] = useState("");
   const [ramMb, setRamMb] = useState(options.recommendedRamMb);
   const [targetId, setTargetId] = useState(
@@ -52,7 +56,8 @@ export function LocalCreateDialog({
       blocked
     )
       return;
-    if (name.trim().length < 2) {
+    if (choice !== "new" && !server) return;
+    if (!server && name.trim().length < 2) {
       setError(t("CreateDialog.nameTooShort"));
       return;
     }
@@ -62,7 +67,8 @@ export function LocalCreateDialog({
       kind: "createLocal",
       input: {
         requestId,
-        name: name.trim(),
+        name: server?.name ?? name.trim(),
+        ...(server ? { serverId: server.id } : {}),
         ramMb,
         targetId,
         eulaAccepted: true,
@@ -97,23 +103,44 @@ export function LocalCreateDialog({
             {error}
           </p>
         )}
-        <div className="space-y-2">
-          <label htmlFor="local-name" className="text-sm font-medium">
-            {t("CreateDialog.nameLabel")}
-          </label>
-          <Input
-            id="local-name"
-            placeholder={t("CreateDialog.namePlaceholder")}
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-            minLength={2}
-            maxLength={120}
-            required
-            disabled={blocked}
-          />
-        </div>
+        {(existing.length > 0 || choice !== "new") && (
+          <div className="space-y-2">
+            <label htmlFor="local-existing">
+              {t("CreateDialog.destination")}
+            </label>
+            <Select
+              id="local-existing"
+              className="w-full"
+              value={choice}
+              onValueChange={choose}
+              disabled={blocked}
+              placeholder={t("CreateDialog.destination")}
+              options={[
+                { value: "new", label: t("CreateDialog.newServer") },
+                ...existing.map((row) => ({ value: row.id, label: row.name })),
+              ]}
+            />
+          </div>
+        )}
+        {choice === "new" && (
+          <div className="space-y-2">
+            <label htmlFor="local-name" className="text-sm font-medium">
+              {t("CreateDialog.nameLabel")}
+            </label>
+            <Input
+              id="local-name"
+              placeholder={t("CreateDialog.namePlaceholder")}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+              minLength={2}
+              maxLength={120}
+              required
+              disabled={blocked}
+            />
+          </div>
+        )}
         <div className="space-y-2">
           <label htmlFor="local-target" className="text-sm font-medium">
             {t("CreateDialog.versionLabel")}
@@ -184,7 +211,13 @@ export function LocalCreateDialog({
           </Button>
           <Button
             type="submit"
-            disabled={blocked || !accepted || !targetId || !validRam}
+            disabled={
+              blocked ||
+              !accepted ||
+              !targetId ||
+              !validRam ||
+              (choice !== "new" && !server)
+            }
           >
             {busy ? t("CreateDialog.preparing") : t("CreateDialog.create")}
           </Button>

@@ -3,7 +3,14 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 
-const steps = ["format:check", "typecheck", "lint", "test", "build"];
+const steps = [
+  "check:contract",
+  "format:check",
+  "typecheck",
+  "lint",
+  "test",
+  "build",
+];
 
 for (const step of steps) {
   console.log(`\n== ${step}`);

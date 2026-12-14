@@ -2,7 +2,9 @@
 
 Theatron Launcher is a desktop application for creating and managing local Minecraft servers, then connecting them to a Theatron panel. It uses Electron and runs alongside the local Paper server.
 
-> **Availability:** The launcher builds and runs from a checkout (`bun install`, `bun run dev`). There are no published installers yet, and installers built from source are not signed with a developer certificate and not notarized. App-store distribution is not available. See [Releases](#releases).
+This source preview needs a compatible instance with discovery, desktop sign-in, plugin releases and installation enrollment. [Core 99b5ae6](https://github.com/theatronmc/theatron/tree/99b5ae65097aba4954cd39a77c42dcb2ef2b05f6) runs Studio on port 3391 and the API on 3390. It lacks the discovery and desktop sign-in endpoints. To play locally with that version, follow the [Paper guide](https://github.com/theatronmc/theatron/blob/99b5ae65097aba4954cd39a77c42dcb2ef2b05f6/CONTRIBUTING.md#publish-to-a-local-paper-server). Keep existing installations on their current channel.
+
+Original Launcher code uses [AGPL-3.0-only](LICENSE). Third-party libraries retain their own terms. The Theatron marks identify the project. Please report security issues privately to support@theatronmc.com.
 
 ## What the launcher does
 
@@ -11,7 +13,7 @@ Theatron Launcher is a desktop application for creating and managing local Minec
 - Connect to a Theatron instance by its panel address, sign in to it through the system browser, and link each local server to it. Several instances can be saved; the launcher works with one at a time.
 - Turn on Online Sharing and Bedrock support for a server when the instance offers them.
 
-The launcher talks to that [Theatron engine and panel](https://github.com/theatronmc/theatron) for sign-in, server enrollment, and visual authoring. Its local server files and processes stay on the user's computer. Online Sharing uses the optional [Theatron Relay](https://github.com/theatronmc/relay).
+The launcher talks to the selected instance for sign-in, server enrollment, and visual authoring. Its local server files and processes stay on the user's computer. Online Sharing uses the optional [Theatron Relay](https://github.com/theatronmc/relay).
 
 ### Supported platforms
 
@@ -33,10 +35,10 @@ bun install
 bun run dev          # build, start Electron, rebuild and restart on changes
 bun run gate         # format:check, typecheck, lint, test, build; stops at the first failure
 bun run test         # unit tests next to the code, plus test/*.test.ts; reports no skips, and runs only the current platform's `*.posix.test.ts` or `*.win32.test.ts` files
-bun run test:integration   # tests that need a JDK 21+ (LAUNCHER_TEST_JAVA_HOME or JAVA_HOME), a LAN address, the relay binary (built with cargo build in ../relay when missing, or RELAY_BIN) and a plugin jar built in the core checkout; lists whatever is missing and exits 1
-bun run test:conformance   # Online Sharing across two engines and two relays; needs the relay built too, plus Docker and a core checkout (docs/online-sharing-conformance.md)
-bun run test:rehearsal     # a real Paper and plugin against the core's `bun run rehearsal:launcher` engine (LAUNCHER_FULL_FIXTURE_ROOT)
+bun run check:contract  # verify the committed protocol vectors
 ```
+
+The optional integration, conformance and rehearsal suites require a compatible engine test harness, JDK, Relay and plugin artifacts. The public Core preview does not ship that harness. The regular gate uses local fixtures.
 
 The launcher has no instance compiled in. The API origin, the panel origin and the Online Sharing relay all come from the instance's discovery document (`/.well-known/theatron-instance`), read when an instance is added and again each time it becomes active. The build only names the address offered on first run:
 
@@ -53,7 +55,7 @@ An unpackaged launcher also reads `LAUNCHER_DEFAULT_INSTANCE` when it starts, an
 
 ### Releases
 
-No release has been published. Installers built from source carry no developer signature: macOS Gatekeeper and Windows SmartScreen warn when opening them, and there is no automatic update or app-store listing. [docs/releasing.md](docs/releasing.md) describes what the build does today and the planned path to reproducible, attested and signed releases.
+This repository builds development packages. Installers built from source carry no developer signature: macOS Gatekeeper and Windows SmartScreen warn when opening them, and there is no automatic update or app-store listing. [docs/releasing.md](docs/releasing.md) describes what the build does today and the planned path to reproducible, attested and signed releases.
 
 ### Instances
 
@@ -65,7 +67,7 @@ See [docs/instances.md](docs/instances.md) for the checks, the profile statuses 
 
 The launcher talks to the Theatron engine, so `src/shared/core/` holds its own copy of the API types it reads, each with a runtime shape guard. They follow the core snapshot named in `src/shared/core/snapshot.ts`.
 
-`bun run sync:core` copies the core's conformance fixtures (today the Public Address and link code vectors) into `test/fixtures/core/<snapshot>/` from a sibling `../theatron` checkout, and prints which files changed. Set `THEATRON_CORE_DIR` to use another checkout, and pass `--snapshot <date>` to start a new snapshot. It is never needed to build or test; the copied files are committed. The tests in `src/shared/core/` check the codec against those vectors and the sample responses in `test/fixtures/core/samples/` against the guards.
+The link-code and Public Address samples in `test/fixtures/core/` are synthetic. The gate checks their SHA-256 digests and tests the codecs against them. Coordinate protocol updates with the [Relay](https://github.com/theatronmc/relay) maintainers. Update the snapshot date, fixtures and digests together.
 
 ## Repository layout
 
@@ -88,7 +90,7 @@ src/
     assets/ components/ config/ hooks/ lib/ stores/ types/ utils/ styles/ i18n/
     features/<name>/ api, assets, components, hooks, stores, types, utils
 test/                integration and system tests, fixtures
-scripts/             build, dev, gate, sync-core-contract
+scripts/             build, dev, gate, contract checks
 build/icons/         packaging icons
 docs/                instances, release and Online Sharing conformance documentation
 ```

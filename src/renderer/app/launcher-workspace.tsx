@@ -12,6 +12,7 @@ import {
 } from "launcher/renderer/features/instance/utils/instance-labels.ts";
 import { FleetPage } from "launcher/renderer/features/fleet/components/fleet-page.tsx";
 import { InstallationDock } from "launcher/renderer/features/local-server/components/installation-dock.tsx";
+import { canReuse } from "launcher/shared/reusable-server.ts";
 import { LocalCreateDialog } from "launcher/renderer/features/local-server/components/local-create-dialog.tsx";
 import { LocalFilesystemPage } from "launcher/renderer/features/local-server/components/local-filesystem-page.tsx";
 import { LocalOnlyPage } from "launcher/renderer/features/local-server/components/local-only-page.tsx";
@@ -270,6 +271,17 @@ export function LauncherWorkspace({
           >
             {createOpen && state.localOptions && (
               <LocalCreateDialog
+                key={JSON.stringify([
+                  state.activeProfileId,
+                  state.selectedTenantId,
+                ])}
+                existing={state.servers.filter(
+                  (server) =>
+                    canReuse(server) &&
+                    !state.localServers.some(
+                      (row) => row.serverId === server.id,
+                    ),
+                )}
                 options={state.localOptions}
                 commandBusy={busy}
                 close={() => {

@@ -27,6 +27,7 @@ export function fakeInstance(
     pluginTargets?: InstanceDiscovery["plugin"]["targets"];
     /** The workspaces the account belongs to. */
     tenants?: unknown[];
+    servers?: unknown[];
     /** The live builds `GET /api/tenants/plugin-releases` lists. */
     releases?: unknown[];
   },
@@ -97,7 +98,7 @@ export function fakeInstance(
               total: (options.tenants ?? []).length,
             });
           case "/api/tenants/servers":
-            return json({ data: [], total: 0 });
+            return json({ data: options.servers ?? [], total: options.servers?.length ?? 0 });
           case "/api/tenants/server-links":
             return json({ data: [] });
           case "/api/tenants/plugin-releases":

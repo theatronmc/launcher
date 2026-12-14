@@ -1,5 +1,6 @@
 export interface CreateLocalServer {
   requestId: string;
+  serverId?: string;
   name: string;
   ramMb: number;
   targetId: string;

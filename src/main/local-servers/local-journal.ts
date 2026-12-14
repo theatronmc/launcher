@@ -50,6 +50,7 @@ export interface Journal {
   bound?: "admitted" | "migrated";
   tenantId: string;
   serverId: string | null;
+  requestedServerId?: string;
   name: string;
   ramMb: number;
   target: PluginReleaseDownload;
@@ -144,6 +145,9 @@ function isJournal(value: unknown, folder: string): value is Journal {
     value.ramMb > 0 &&
     typeof value.name === "string" &&
     typeof value.complete === "boolean" &&
+    (value.requestedServerId === undefined ||
+      (isString(value.requestedServerId) &&
+        value.requestedServerId === value.serverId)) &&
     (value.serverId === null ||
       (isString(value.serverId) && UUID.test(value.serverId))) &&
     [value.minecraftPort, value.paperPort, value.mapPort].every(validPort)
