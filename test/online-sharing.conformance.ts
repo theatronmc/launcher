@@ -39,7 +39,7 @@ import { InstanceProfiles } from "launcher/main/instance/instance-profiles.ts";
 import { saveJournal } from "launcher/main/local-servers/local-journal.ts";
 import { LocalServers } from "launcher/main/local-servers/local-servers.ts";
 import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
-import { RelayLink } from "launcher/main/sharing/relay-link.ts";
+import { RelayLink, retryDelayMs } from "launcher/main/sharing/relay-link.ts";
 import {
   claimsOf,
   CORE_DIR,
@@ -247,7 +247,7 @@ async function share(
     token,
     frontDoor: () => local.door,
     geyserPort: () => options.geyserPort,
-    retry: { firstMs: 100, maxMs: 500 },
+    retryDelayMs: (attempt) => retryDelayMs(attempt, 100, 500),
   });
   cleanup.push(() => {
     link.stop();

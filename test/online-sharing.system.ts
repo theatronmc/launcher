@@ -11,7 +11,7 @@ import { connect } from "node:net";
 import vectors from "launcher-test/fixtures/core/2026-11-18/public-address-v1.json";
 import { publicAddress } from "launcher/shared/core/public-address.ts";
 import { openFrontDoor } from "launcher/main/sharing/front-door.ts";
-import { RelayLink } from "launcher/main/sharing/relay-link.ts";
+import { RelayLink, retryDelayMs } from "launcher/main/sharing/relay-link.ts";
 import { fakePaper } from "launcher-test/fixtures/fake-paper.ts";
 import { RELAY_TEST_CA } from "launcher-test/fixtures/fake-relay.ts";
 import { minecraftClient } from "launcher-test/fixtures/minecraft-client.ts";
@@ -82,7 +82,7 @@ async function host(
       }),
     frontDoor: () => door,
     geyserPort: () => geyserPort,
-    retry: { firstMs: 100, maxMs: 500 },
+    retryDelayMs: (attempt) => retryDelayMs(attempt, 100, 500),
   });
   cleanup.push(() => {
     link.stop();

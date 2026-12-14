@@ -85,7 +85,16 @@ export interface RelayLinkOptions {
   frontDoor(): FrontDoor | undefined;
   /** Geyser's local UDP port (the front door's number), while the server runs. */
   geyserPort(): number | undefined;
-  retry?: { firstMs: number; maxMs: number };
+  retryDelayMs?: (attempt: number) => number;
+}
+
+export function retryDelayMs(
+  attempt: number,
+  firstMs = 1000,
+  maxMs = 60_000,
+): number {
+  const ceiling = Math.min(maxMs, firstMs * 2 ** attempt);
+  return Math.max(firstMs, ceiling * (0.5 + Math.random() / 2));
 }
 
 let links = 0;
@@ -107,7 +116,11 @@ export class RelayLink {
   private readonly timers = new Set<NodeJS.Timeout>();
   private readonly failureKey = `sharing:${String(++links)}`;
 
-  constructor(private readonly options: RelayLinkOptions) {}
+  private readonly delay: (attempt: number) => number;
+
+  constructor(private readonly options: RelayLinkOptions) {
+    this.delay = options.retryDelayMs ?? retryDelayMs;
+  }
 
   get state(): SharingState {
     return this.current;
@@ -163,16 +176,6 @@ export class RelayLink {
     if (error instanceof SharingRefused)
       this.end({ kind: "stopped", reason: error.reason });
     else this.retry();
-  }
-
-  /** Exponential from `firstMs` to `maxMs` with jitter, never below `firstMs`. */
-  private delay(attempt: number): number {
-    const { firstMs, maxMs } = this.options.retry ?? {
-      firstMs: 1000,
-      maxMs: 60_000,
-    };
-    const ceiling = Math.min(maxMs, firstMs * 2 ** attempt);
-    return Math.max(firstMs, ceiling * (0.5 + Math.random() / 2));
   }
 
   private retry() {
